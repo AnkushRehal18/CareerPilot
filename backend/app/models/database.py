@@ -1,0 +1,75 @@
+"""
+SQLite engine and session helpers for CareerPilot.
+"""
+
+from collections.abc import Generator
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+from app.utils.config import settings
+
+
+class Base(DeclarativeBase):
+    """Shared SQLAlchemy declarative base."""
+
+
+engine = create_engine(
+    settings.DATABASE_URL,
+    connect_args={"check_same_thread": False},
+)
+
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+def init_db() -> None:
+    """Create tables if they do not exist yet, and apply tiny SQLite column patches."""
+    from app.models import job as _job  # noqa: F401
+    from sqlalchemy import text
+
+    Base.metadata.create_all(bind=engine)
+
+    # Tiny additive patches for existing SQLite DBs (never drop data)
+    with engine.begin() as conn:
+        columns = {
+            row[1] for row in conn.execute(text("PRAGMA table_info(jobs)")).fetchall()
+        }
+        patches = {
+            "apply_url": "ALTER TABLE jobs ADD COLUMN apply_url VARCHAR(1000)",
+            "is_remote": (
+                "ALTER TABLE jobs ADD COLUMN is_remote BOOLEAN NOT NULL DEFAULT 0"
+            ),
+            "salary_min": "ALTER TABLE jobs ADD COLUMN salary_min FLOAT",
+            "salary_max": "ALTER TABLE jobs ADD COLUMN salary_max FLOAT",
+            "salary_currency": "ALTER TABLE jobs ADD COLUMN salary_currency VARCHAR(20)",
+            "employment_type": "ALTER TABLE jobs ADD COLUMN employment_type VARCHAR(100)",
+            "workplace_type": "ALTER TABLE jobs ADD COLUMN workplace_type VARCHAR(50)",
+            "skills": "ALTER TABLE jobs ADD COLUMN skills TEXT",
+            "qualifications": "ALTER TABLE jobs ADD COLUMN qualifications TEXT",
+            "education": "ALTER TABLE jobs ADD COLUMN education VARCHAR(500)",
+            "experience_min": "ALTER TABLE jobs ADD COLUMN experience_min FLOAT",
+            "experience_max": "ALTER TABLE jobs ADD COLUMN experience_max FLOAT",
+            "enrichment_status": (
+                "ALTER TABLE jobs ADD COLUMN enrichment_status "
+                "VARCHAR(50) NOT NULL DEFAULT 'pending'"
+            ),
+            "enrichment_attempted": (
+                "ALTER TABLE jobs ADD COLUMN enrichment_attempted "
+                "BOOLEAN NOT NULL DEFAULT 0"
+            ),
+            "enriched_at": "ALTER TABLE jobs ADD COLUMN enriched_at DATETIME",
+            "enrichment_error": "ALTER TABLE jobs ADD COLUMN enrichment_error TEXT",
+        }
+        for name, ddl in patches.items():
+            if name not in columns:
+                conn.execute(text(ddl))
+
+
+
+def get_db() -> Generator[Session, None, None]:
+    """FastAPI dependency that yields a DB session."""
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

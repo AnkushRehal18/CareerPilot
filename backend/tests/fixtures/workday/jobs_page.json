@@ -1,0 +1,26 @@
+{
+  "total": 42,
+  "jobPostings": [
+    {
+      "title": "Python Developer",
+      "externalPath": "/job/Bengaluru/Python-Developer_JR1001",
+      "locationsText": "Bengaluru, Karnataka, India",
+      "postedOn": "Posted 2 Days Ago",
+      "bulletFields": ["JR1001"]
+    },
+    {
+      "title": "Full Stack Engineer",
+      "externalPath": "/job/Hyderabad/Full-Stack-Engineer_JR1002",
+      "locationsText": "Hyderabad, Telangana, India",
+      "postedOn": "Posted Today",
+      "bulletFields": ["JR1002"]
+    },
+    {
+      "title": "Remote Platform Engineer",
+      "externalPath": "/job/Remote/Platform-Engineer_JR1003",
+      "locationsText": "Remote - India",
+      "postedOn": "Posted 5 Days Ago",
+      "bulletFields": ["JR1003"]
+    }
+  ]
+}

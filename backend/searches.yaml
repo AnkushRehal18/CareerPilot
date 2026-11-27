@@ -1,0 +1,97 @@
+# CareerPilot JobSpy search configuration (ApplyPilot-inspired).
+# Each location is searched separately — never combine cities into one string.
+
+queries:
+  - query: "fullstack developer"
+    tier: 1
+  - query: "AI engineer"
+    tier: 1
+  - query: "full stack ai developer"
+    tier: 2
+  - query: "node js developer"
+    tier: 2
+  - query: "python developer"
+    tier: 3
+
+# Search each city/label independently (do not merge cities).
+locations:
+  - location: "Bangalore, India"
+    remote: false
+  - location: "Hyderabad, India"
+    remote: false
+  - location: "Pune, India"
+    remote: false
+  - location: "Mumbai, India"
+    remote: false
+  - location: "Chennai, India"
+    remote: false
+  - location: "Delhi, India"
+    remote: false
+  - location: "Noida, India"
+    remote: false
+  - location: "Gurugram, India"
+    remote: false
+  - location: "Mohali, India"
+    remote: false
+  - location: "Ahmedabad, India"
+    remote: false
+  - location: "Indore, India"
+    remote: false
+  - location: "Remote"
+    remote: true
+
+# Glassdoor often needs a simplified location string (ApplyPilot pattern).
+glassdoor_location_map:
+  "Bangalore, India": "Bangalore"
+  "Hyderabad, India": "Hyderabad"
+  "Pune, India": "Pune"
+  "Mumbai, India": "Mumbai"
+  "Chennai, India": "Chennai"
+  "Delhi, India": "Delhi"
+  "Noida, India": "Noida"
+  "Gurugram, India": "Gurugram"
+  "Mohali, India": "Mohali"
+  "Ahmedabad, India": "Ahmedabad"
+  "Indore, India": "Indore"
+  "Remote": "India"
+  "India": "India"
+
+# Location filters applied after scrape (remote jobs always accepted).
+location_accept:
+  - "Bangalore"
+  - "Bengaluru"
+  - "Hyderabad"
+  - "Pune"
+  - "Mumbai"
+  - "Chennai"
+  - "Delhi"
+  - "Noida"
+  - "Gurgaon"
+  - "Gurugram"
+  - "Mohali"
+  - "Ahmedabad"
+  - "Indore"
+  - "India"
+  - "Remote"
+  - "Anywhere"
+  - "Work from home"
+  - "WFH"
+
+location_reject_non_remote:
+  - "London, UK"
+  - "United Kingdom only"
+  - "Philippines only"
+  - "New York only"
+
+sites:
+  - indeed
+  - linkedin
+  - glassdoor
+  - google
+
+defaults:
+  results_per_site: 10
+  hours_old: 72
+  country_indeed: "India"
+  max_retries: 2
+  retry_backoff_seconds: 2.0

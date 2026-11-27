@@ -1,0 +1,30 @@
+# CareerPilot Workday employer portals.
+# Only include verified public career URLs. Do not invent tenants or sites.
+#
+# career_portal_url is required. tenant/site are optional overrides parsed
+# from the URL when omitted (host first label = tenant; path site segment).
+
+employers:
+  - name: Accenture
+    career_portal_url: "https://accenture.wd103.myworkdayjobs.com/en-US/AccentureCareers"
+    enabled: true
+    notes: "Large India hiring footprint (Bengaluru, Hyderabad, Pune, etc.)"
+
+  - name: NVIDIA
+    career_portal_url: "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite"
+    enabled: true
+    notes: "Global board including India locations"
+
+  - name: Adobe
+    career_portal_url: "https://adobe.wd5.myworkdayjobs.com/en-US/external_experienced"
+    enabled: true
+    notes: "Global experienced-hire board; India roles appear in search"
+
+defaults:
+  page_limit: 20
+  max_pages: 3
+  request_timeout_seconds: 20
+  request_gap_seconds: 1.5
+  fetch_details: false
+  max_retries: 1
+  retry_backoff_seconds: 2.0

@@ -1,0 +1,139 @@
+"""
+Pydantic schemas for JobSpy discovery, enrichment, and job listing endpoints.
+"""
+
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+from app.services.discovery_sources import get_discovery_sources
+
+
+class DiscoverRequest(BaseModel):
+    """
+    Discovery request.
+
+    Keywords/locations default from searches.yaml when omitted.
+    Pass `locations` as separate city strings — never combine cities.
+    """
+
+    keywords: list[str] | None = Field(
+        default=None,
+        description="Search terms. Defaults to queries from searches.yaml.",
+    )
+    location: str | None = Field(
+        default=None,
+        description="Single location override (searched alone).",
+    )
+    locations: list[str] | None = Field(
+        default=None,
+        description="Multiple locations; each city is searched separately.",
+    )
+    country: str | None = Field(
+        default=None,
+        description="Country for Indeed/Glassdoor (defaults from searches.yaml).",
+    )
+    sources: list[str] | None = Field(
+        default=None,
+        description=(
+            "Discovery sources (JobSpy boards and/or workday). "
+            "Defaults to sites from searches.yaml."
+        ),
+    )
+    results_per_keyword: int | None = Field(
+        default=None,
+        ge=1,
+        le=50,
+        description="Max results per keyword per source. Defaults from searches.yaml.",
+    )
+
+
+class SourceStat(BaseModel):
+    source: str
+    status: str
+    fetched: int = 0
+    saved: int = 0
+    duplicates: int = 0
+    filtered: int = 0
+    empty: int = 0
+    errors: int = 0
+    message: str | None = None
+
+
+class JobOut(BaseModel):
+    id: int
+    title: str
+    company: str
+    location: str | None = None
+    job_url: str
+    apply_url: str | None = None
+    description: str | None = None
+    salary: str | None = None
+    salary_min: float | None = None
+    salary_max: float | None = None
+    salary_currency: str | None = None
+    job_type: str | None = None
+    employment_type: str | None = None
+    workplace_type: str | None = None
+    skills: str | None = None
+    qualifications: str | None = None
+    education: str | None = None
+    experience_min: float | None = None
+    experience_max: float | None = None
+    source: str
+    is_remote: bool = False
+    search_keyword: str | None = None
+    enrichment_status: str = "pending"
+    enrichment_attempted: bool = False
+    enriched_at: datetime | None = None
+    enrichment_error: str | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class DiscoverResponse(BaseModel):
+    jobs: list[JobOut]
+    stats: list[SourceStat]
+    total_fetched: int
+    total_saved: int
+    total_duplicates: int
+    total_filtered: int = 0
+    supported_sources: list[str] = Field(default_factory=get_discovery_sources)
+
+
+class JobListResponse(BaseModel):
+    items: list[JobOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class EnrichRequest(BaseModel):
+    """Batch enrichment of pending/failed jobs."""
+
+    limit: int = Field(
+        default=10,
+        ge=1,
+        le=50,
+        description="Max number of jobs to enrich in this request.",
+    )
+    force: bool = Field(
+        default=False,
+        description="Re-enrich even jobs that already succeeded.",
+    )
+
+
+class EnrichOneRequest(BaseModel):
+    force: bool = Field(
+        default=False,
+        description="Re-enrich even if this job already succeeded.",
+    )
+
+
+class EnrichResponse(BaseModel):
+    jobs: list[JobOut]
+    total: int
+    succeeded: int
+    failed: int
+    skipped: int = 0
