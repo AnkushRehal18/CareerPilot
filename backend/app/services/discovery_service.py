@@ -251,6 +251,14 @@ async def _run_jobspy_source(
                 location,
                 scrape_location,
             )
+        elif source == "naukri":
+            # Naukri is India-focused; reuse city-first map (no country_indeed).
+            scrape_location = glassdoor_location_for(location, glassdoor_map)
+            logger.info(
+                "Naukri location simplified: %r -> %r",
+                location,
+                scrape_location,
+            )
 
         for keyword in keywords:
             jobs, error, raw_count = await asyncio.to_thread(
@@ -384,7 +392,7 @@ async def _run_workday_source(
                     max_pages=int(defaults.get("max_pages", 3)),
                     request_timeout=float(defaults.get("request_timeout_seconds", 20)),
                     request_gap_seconds=float(defaults.get("request_gap_seconds", 1.5)),
-                    fetch_details=bool(defaults.get("fetch_details", False)),
+                    fetch_details=bool(defaults.get("fetch_details", True)),
                     max_retries=int(defaults.get("max_retries", 1)),
                     retry_backoff_seconds=float(
                         defaults.get("retry_backoff_seconds", 2.0)
@@ -491,13 +499,21 @@ def _resolve_sources(request: DiscoverRequest, cfg: dict) -> list[str]:
 
 
 def _save_job(db: Session, raw: NormalizedJob) -> tuple[Job | None, bool]:
-    """Insert a job if its normalized URL is new. Returns (job, is_duplicate)."""
+    """Insert a job if its normalized URL is new. Returns (job, is_duplicate).
+
+    On duplicate: never replace a better/longer description with empty or
+    shorter text. May fill an empty description and empty structured fields
+    from the new JobSpy payload (additive merge only).
+    """
     normalized = normalize_job_url(raw.job_url)
     if not normalized:
         return None, False
 
     existing = db.query(Job).filter(Job.normalized_url == normalized).first()
     if existing:
+        if _merge_discovered_into_existing(existing, raw):
+            db.add(existing)
+            db.flush()
         return None, True
 
     job = Job(
@@ -508,6 +524,9 @@ def _save_job(db: Session, raw: NormalizedJob) -> tuple[Job | None, bool]:
         apply_url=raw.apply_url,
         description=raw.description,
         salary=raw.salary,
+        salary_min=raw.salary_min,
+        salary_max=raw.salary_max,
+        salary_currency=raw.salary_currency,
         job_type=raw.job_type,
         source=raw.source,
         is_remote=raw.is_remote,
@@ -517,6 +536,39 @@ def _save_job(db: Session, raw: NormalizedJob) -> tuple[Job | None, bool]:
     db.add(job)
     db.flush()
     return job, False
+
+
+def _merge_discovered_into_existing(existing: Job, raw: NormalizedJob) -> bool:
+    """Fill gaps on a duplicate URL. Never clobber better existing values."""
+    changed = False
+
+    new_desc = (raw.description or "").strip()
+    old_desc = (existing.description or "").strip()
+    if new_desc and not old_desc:
+        existing.description = raw.description
+        changed = True
+    # Never overwrite a non-empty description with empty or shorter text.
+
+    def fill_empty(attr: str, value) -> None:
+        nonlocal changed
+        if value is None or value == "":
+            return
+        current = getattr(existing, attr, None)
+        if current is None or current == "":
+            setattr(existing, attr, value)
+            changed = True
+
+    fill_empty("apply_url", raw.apply_url)
+    fill_empty("salary", raw.salary)
+    fill_empty("salary_min", raw.salary_min)
+    fill_empty("salary_max", raw.salary_max)
+    fill_empty("salary_currency", raw.salary_currency)
+    fill_empty("job_type", raw.job_type)
+    if raw.is_remote and not existing.is_remote:
+        existing.is_remote = True
+        changed = True
+    fill_empty("search_keyword", raw.search_keyword)
+    return changed
 
 
 def list_jobs(

@@ -1,0 +1,13 @@
+# Optional enrichment tiers (NOT required for discovery or Tier 1–3).
+# Install only when enabling Playwright / AI-compatible tooling locally.
+#
+#   pip install -r requirements-enrichment-optional.txt
+#   playwright install chromium
+#
+# Enable via env:
+#   ENRICHMENT_PLAYWRIGHT_ENABLED=true
+#   ENRICHMENT_AI_ENABLED=true
+#   ENRICHMENT_AI_PROVIDER=stub   # or openai_compatible after approval
+#   ENRICHMENT_AI_API_KEY=...
+
+playwright>=1.40

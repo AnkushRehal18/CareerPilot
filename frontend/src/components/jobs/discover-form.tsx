@@ -33,6 +33,7 @@ const SOURCE_OPTIONS: JobSource[] = [
   "linkedin",
   "glassdoor",
   "google",
+  "naukri",
 ];
 
 export function DiscoverForm() {
@@ -138,9 +139,19 @@ export function DiscoverForm() {
                       }
                     />
                     {source}
+                    {source === "google" ? (
+                      <span className="normal-case text-xs text-muted-foreground">
+                        (unavailable)
+                      </span>
+                    ) : null}
                   </label>
                 ))}
               </div>
+              <p className="text-xs text-muted-foreground">
+                Google Jobs is currently unavailable: Google serves a
+                JavaScript-only results page that JobSpy cannot scrape over
+                plain HTTP.
+              </p>
             </div>
 
             <Button type="submit" disabled={discover.isPending || sources.length === 0}>

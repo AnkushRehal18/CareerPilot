@@ -25,6 +25,7 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 def init_db() -> None:
     """Create tables if they do not exist yet, and apply tiny SQLite column patches."""
     from app.models import job as _job  # noqa: F401
+    from app.models import resume as _resume  # noqa: F401
     from sqlalchemy import text
 
     Base.metadata.create_all(bind=engine)
@@ -59,6 +60,19 @@ def init_db() -> None:
             ),
             "enriched_at": "ALTER TABLE jobs ADD COLUMN enriched_at DATETIME",
             "enrichment_error": "ALTER TABLE jobs ADD COLUMN enrichment_error TEXT",
+            "salary_period": "ALTER TABLE jobs ADD COLUMN salary_period VARCHAR(40)",
+            "required_skills": "ALTER TABLE jobs ADD COLUMN required_skills TEXT",
+            "preferred_skills": "ALTER TABLE jobs ADD COLUMN preferred_skills TEXT",
+            "responsibilities": "ALTER TABLE jobs ADD COLUMN responsibilities TEXT",
+            "description_normalized": (
+                "ALTER TABLE jobs ADD COLUMN description_normalized TEXT"
+            ),
+            "enrichment_provenance": (
+                "ALTER TABLE jobs ADD COLUMN enrichment_provenance TEXT"
+            ),
+            "enrichment_tiers_used": (
+                "ALTER TABLE jobs ADD COLUMN enrichment_tiers_used TEXT"
+            ),
         }
         for name, ddl in patches.items():
             if name not in columns:

@@ -101,4 +101,9 @@ export interface HealthResponse {
   environment: string;
 }
 
-export type JobSource = "indeed" | "linkedin" | "glassdoor" | "google";
+export type JobSource =
+  | "indeed"
+  | "linkedin"
+  | "glassdoor"
+  | "google"
+  | "naukri";

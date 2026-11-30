@@ -167,7 +167,7 @@ def scrape_workday_employer(
     max_pages: int = 3,
     request_timeout: float = 20.0,
     request_gap_seconds: float = 1.5,
-    fetch_details: bool = False,
+    fetch_details: bool = True,
     max_retries: int = 1,
     retry_backoff_seconds: float = 2.0,
     check_robots: bool = True,
@@ -358,7 +358,7 @@ def scrape_workday_employers(
                 max_pages=int(defaults.get("max_pages", 3)),
                 request_timeout=float(defaults.get("request_timeout_seconds", 20)),
                 request_gap_seconds=float(defaults.get("request_gap_seconds", 1.5)),
-                fetch_details=bool(defaults.get("fetch_details", False)),
+                fetch_details=bool(defaults.get("fetch_details", True)),
                 max_retries=int(defaults.get("max_retries", 1)),
                 retry_backoff_seconds=float(defaults.get("retry_backoff_seconds", 2.0)),
             )

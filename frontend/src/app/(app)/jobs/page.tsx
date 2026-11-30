@@ -19,7 +19,14 @@ import {
 } from "@/components/ui/select";
 import { useJobs } from "@/hooks/use-jobs";
 
-const SOURCES = ["all", "indeed", "linkedin", "glassdoor", "google"] as const;
+const SOURCES = [
+  "all",
+  "indeed",
+  "linkedin",
+  "glassdoor",
+  "google",
+  "naukri",
+] as const;
 const ENRICHMENT = [
   "all",
   "pending",

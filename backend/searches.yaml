@@ -83,11 +83,13 @@ location_reject_non_remote:
   - "Philippines only"
   - "New York only"
 
+# google omitted from defaults: JobSpy Google Jobs is unavailable (JS-only shell).
+# It remains selectable via the API/UI and returns a clear unavailable error.
 sites:
   - indeed
   - linkedin
   - glassdoor
-  - google
+  - naukri
 
 defaults:
   results_per_site: 10

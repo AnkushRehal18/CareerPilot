@@ -63,6 +63,28 @@ def extract_job_details(html: str, page_url: str) -> ExtractedJobDetails:
     _apply_html_heuristics(soup, details, page_url)
     _apply_from_description_text(details)
 
+    return _finalize_details(details, page_url)
+
+
+def extract_json_ld_details(html: str, page_url: str) -> ExtractedJobDetails:
+    """Tier 2: schema.org JobPosting / application/ld+json only."""
+    soup = BeautifulSoup(html, "html.parser")
+    details = ExtractedJobDetails()
+    _apply_json_ld(soup, details, page_url)
+    return _finalize_details(details, page_url)
+
+
+def extract_html_generic_details(html: str, page_url: str) -> ExtractedJobDetails:
+    """Tier 3: meta tags, Open Graph, semantic HTML heuristics (no JSON-LD)."""
+    soup = BeautifulSoup(html, "html.parser")
+    details = ExtractedJobDetails()
+    _apply_meta(soup, details, page_url)
+    _apply_html_heuristics(soup, details, page_url)
+    _apply_from_description_text(details)
+    return _finalize_details(details, page_url)
+
+
+def _finalize_details(details: ExtractedJobDetails, page_url: str) -> ExtractedJobDetails:
     details.description = _clean_text(details.description, max_len=50000)
     details.qualifications = _clean_text(details.qualifications, max_len=10000)
     details.education = _clean_text(details.education, max_len=500)
@@ -71,7 +93,31 @@ def extract_job_details(html: str, page_url: str) -> ExtractedJobDetails:
     details.workplace_type = _normalize_workplace_type(details.workplace_type)
     if details.apply_url:
         details.apply_url = urljoin(page_url, details.apply_url.strip())
+    return details
 
+
+def extract_from_description(text: str | None) -> ExtractedJobDetails:
+    """
+    Extract structured fields from an already-saved job description.
+
+    Does not invent data. Leaves `description` unset on the result so callers
+    never rewrite the stored Job.description via set-if-empty apply.
+    """
+    details = ExtractedJobDetails()
+    if not text or not str(text).strip():
+        return details
+
+    # Heuristics read details.description; clear it before return.
+    details.description = str(text)
+    _apply_from_description_text(details)
+    details.qualifications = _clean_text(details.qualifications, max_len=10000)
+    details.education = _clean_text(details.education, max_len=500)
+    details.skills = _normalize_skills(details.skills)
+    details.employment_type = _normalize_employment_type(details.employment_type)
+    details.workplace_type = _normalize_workplace_type(details.workplace_type)
+    details.description = None
+    if details.has_any_data() and "description" not in details.extraction_sources:
+        details.extraction_sources.append("description")
     return details
 
 
@@ -111,6 +157,11 @@ def _apply_from_description_text(details: ExtractedJobDetails) -> None:
         edu = _education_from_text(text)
         if edu:
             details.education = edu
+            used = True
+    if not details.qualifications:
+        quals = _qualifications_from_text(text)
+        if quals:
+            details.qualifications = quals
             used = True
     if used and "description" not in details.extraction_sources:
         details.extraction_sources.append("description")
@@ -427,14 +478,23 @@ def _parse_salary(value: Any) -> dict[str, Any] | None:
             if result.get("salary_currency"):
                 parts.append(str(result["salary_currency"]))
             if result.get("salary_min") is not None and result.get("salary_max") is not None:
-                parts.append(f"{result['salary_min']:g}-{result['salary_max']:g}")
+                parts.append(
+                    f"{_format_amount(result['salary_min'])}-{_format_amount(result['salary_max'])}"
+                )
             elif result.get("salary_min") is not None:
-                parts.append(f"{result['salary_min']:g}")
+                parts.append(_format_amount(result["salary_min"]))
             if unit:
                 parts.append(f"/{unit}")
             result["salary"] = " ".join(parts).strip()
             return result
     return None
+
+
+def _format_amount(value: float) -> str:
+    """Human-readable amount without scientific notation."""
+    if value == int(value) and abs(value) < 1e15:
+        return f"{int(value):,}"
+    return f"{value:,.2f}".rstrip("0").rstrip(".")
 
 
 def _merge_salary(details: ExtractedJobDetails, salary_info: dict[str, Any] | None) -> None:
@@ -486,9 +546,17 @@ def _salary_from_text(text: str) -> dict[str, Any] | None:
         except (KeyError, ValueError, TypeError):
             continue
         unit = groups.get("unit")
-        salary = f"{currency or ''}{mn:g}-{mx:g}"
+        salary = f"{currency or ''}{_format_amount(mn)}-{_format_amount(mx)}"
         if unit:
-            salary += f"/{unit.lower()}"
+            # Normalize yearly → year for consistent human-readable strings
+            unit_norm = unit.lower()
+            if unit_norm in {"yearly", "annum", "pa"}:
+                unit_norm = "year"
+            elif unit_norm == "monthly":
+                unit_norm = "month"
+            elif unit_norm == "hourly":
+                unit_norm = "hour"
+            salary += f"/{unit_norm}"
         return {
             "salary": salary.strip(),
             "salary_min": mn,
@@ -530,15 +598,16 @@ def _parse_experience(value: Any) -> tuple[float | None, float | None]:
 def _experience_from_text(text: str) -> tuple[float | None, float | None]:
     if not text:
         return None, None
+    # Use \byears?\b so "yearly" salary intervals are not treated as experience.
     patterns = [
         re.compile(
-            r"(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)\s*\+?\s*years?",
+            r"(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)\s*\+?\s*\byears?\b",
             re.I,
         ),
-        re.compile(r"(\d+(?:\.\d+)?)\s*\+\s*years?", re.I),
-        re.compile(r"minimum\s+of\s+(\d+(?:\.\d+)?)\s*years?", re.I),
-        re.compile(r"at\s+least\s+(\d+(?:\.\d+)?)\s*years?", re.I),
-        re.compile(r"(\d+(?:\.\d+)?)\s*years?\s+(?:of\s+)?experience", re.I),
+        re.compile(r"(\d+(?:\.\d+)?)\s*\+\s*\byears?\b", re.I),
+        re.compile(r"minimum\s+of\s+(\d+(?:\.\d+)?)\s*\byears?\b", re.I),
+        re.compile(r"at\s+least\s+(\d+(?:\.\d+)?)\s*\byears?\b", re.I),
+        re.compile(r"(\d+(?:\.\d+)?)\s*\byears?\b\s+(?:of\s+)?experience", re.I),
     ]
     for pattern in patterns:
         match = pattern.search(text)
@@ -624,15 +693,85 @@ def _education_from_text(text: str) -> str | None:
 
 
 def _employment_from_text(text: str) -> str | None:
+    """
+    Infer employment type from description text.
+
+    Internship matches only when evidence refers to the role itself — bare
+    mentions of "intern" / "internship" in benefits or mentoring blurbs are
+    ignored (avoids false positives like classifying a principal role as internship).
+    """
+    if not text or not text.strip():
+        return None
+
+    # Prefer explicitly labeled employment/job type lines
+    labeled = [
+        (
+            r"(?i)(?:employment\s*type|job\s*type|position\s*type|work\s*type|"
+            r"type\s+of\s+(?:employment|role|position))\s*[:\-–]?\s*"
+            r"full[-\s]?time",
+            "fulltime",
+        ),
+        (
+            r"(?i)(?:employment\s*type|job\s*type|position\s*type|work\s*type|"
+            r"type\s+of\s+(?:employment|role|position))\s*[:\-–]?\s*"
+            r"part[-\s]?time",
+            "parttime",
+        ),
+        (
+            r"(?i)(?:employment\s*type|job\s*type|position\s*type|work\s*type|"
+            r"type\s+of\s+(?:employment|role|position))\s*[:\-–]?\s*"
+            r"contract",
+            "contract",
+        ),
+        (
+            r"(?i)(?:employment\s*type|job\s*type|position\s*type|work\s*type|"
+            r"type\s+of\s+(?:employment|role|position))\s*[:\-–]?\s*"
+            r"intern(?:ship)?",
+            "internship",
+        ),
+        (
+            r"(?i)(?:employment\s*type|job\s*type|position\s*type|work\s*type|"
+            r"type\s+of\s+(?:employment|role|position))\s*[:\-–]?\s*"
+            r"temporary",
+            "temporary",
+        ),
+        (
+            r"(?i)Employment:\s*Full[-\s]?time",
+            "fulltime",
+        ),
+        (
+            r"(?i)Employment:\s*Part[-\s]?time",
+            "parttime",
+        ),
+        (
+            r"(?i)Employment:\s*Contract",
+            "contract",
+        ),
+        (
+            r"(?i)Employment:\s*Intern(?:ship)?",
+            "internship",
+        ),
+    ]
+    for pattern, label in labeled:
+        if re.search(pattern, text):
+            return label
+
+    # Generic mentions — internship requires role-context, not a bare word
     mapping = [
-        (r"\bfull[-\s]?time\b", "fulltime"),
-        (r"\bpart[-\s]?time\b", "parttime"),
-        (r"\bcontract\b", "contract"),
-        (r"\bintern(ship)?\b", "internship"),
-        (r"\btemporary\b", "temporary"),
+        (r"(?i)\bfull[-\s]?time\b", "fulltime"),
+        (r"(?i)\bpart[-\s]?time\b", "parttime"),
+        (r"(?i)\bcontract\b", "contract"),
+        (
+            r"(?i)(?:\bthis\s+is\s+an?\s+intern(?:ship)?\b|"
+            r"\b(?:an?\s+)?intern(?:ship)?\s+(?:position|role|opportunity|program|opening)\b|"
+            r"\bhiring\s+(?:an?\s+)?interns?(?:\s+for\b|\s*$)|"
+            r"\bwe\s+are\s+(?:an?\s+)?intern(?:ship)?[- ](?:only\s+)?(?:role|position))",
+            "internship",
+        ),
+        (r"(?i)\btemporary\b", "temporary"),
     ]
     for pattern, label in mapping:
-        if re.search(pattern, text, re.I):
+        if re.search(pattern, text):
             return label
     return None
 
@@ -667,6 +806,29 @@ def _qualifications_block(soup: BeautifulSoup) -> str | None:
             if parts:
                 return "\n".join(parts)[:4000]
     return None
+
+
+def _qualifications_from_text(text: str) -> str | None:
+    """Pull an explicit qualifications/requirements section from plain/markdown text."""
+    if not text or not text.strip():
+        return None
+    pattern = re.compile(
+        r"(?is)(?:^|\n)\s*"
+        r"(?:required\s+qualifications?|preferred\s+qualifications?|qualifications?|"
+        r"requirements?|must[- ]haves?|what\s+you(?:'ll|\s+will)?\s+need|"
+        r"what\s+we(?:'re|\s+are)\s+looking\s+for)\s*[:\-]?\s*\n+"
+        r"(.+?)"
+        r"(?=\n\s*(?:preferred\s+qualifications?|benefits|about\s+(?:us|the\s+company)|"
+        r"what\s+we\s+offer|responsibilities|key\s+responsibilities|role\s+overview|"
+        r"equal\s+opportunity)\b|\Z)"
+    )
+    match = pattern.search(text)
+    if not match:
+        return None
+    block = match.group(1).strip()
+    if len(block) < 20:
+        return None
+    return block[:4000]
 
 
 def _text_from_requirement(value: Any) -> str | None:

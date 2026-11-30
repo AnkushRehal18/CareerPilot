@@ -18,7 +18,20 @@ from jobspy.model import Site
 
 logger = logging.getLogger(__name__)
 
-REQUESTED_SOURCES = ["indeed", "linkedin", "glassdoor", "google"]
+REQUESTED_SOURCES = ["indeed", "linkedin", "glassdoor", "google", "naukri"]
+
+# JobSpy's Google scraper uses plain HTTP. Google Jobs now returns a JS
+# bootstrap shell ("Please click here if you are not redirected…") without the
+# markers JobSpy parses (data-async-fc / 520084652). Argument tweaks cannot fix
+# this. Paid browser APIs (e.g. Apify) would work but are out of scope without
+# explicit approval. Keep Google registered so callers get a clear error.
+GOOGLE_JOBS_STATUS = "unavailable"
+GOOGLE_UNAVAILABLE_MESSAGE = (
+    "Google Jobs is currently unavailable via JobSpy: Google serves a "
+    "JavaScript-only results shell, so the HTTP scraper receives no job data "
+    "(no data-async-fc / 520084652 markers). This is not an empty search. "
+    "A browser-rendered or paid Jobs API would be required; none is configured."
+)
 
 RETRYABLE_ERROR_MARKERS = (
     "timeout",
@@ -33,6 +46,12 @@ RETRYABLE_ERROR_MARKERS = (
     "unavailable",
     "refused",
 )
+
+# JobSpy 1.5.0: Indeed returns description.html with the GraphQL search.
+# LinkedIn / Glassdoor / Naukri only populate description when
+# fetch_description=True (extra per-job or batched detail requests).
+# ZipRecruiter/BDJobs also honor the flag but are not CareerPilot sources.
+SITES_NEEDING_DESCRIPTION_FETCH = frozenset({"linkedin", "glassdoor", "naukri"})
 
 
 @dataclass
@@ -50,6 +69,9 @@ class NormalizedJob:
     source: str
     is_remote: bool = False
     search_keyword: str | None = None
+    salary_min: float | None = None
+    salary_max: float | None = None
+    salary_currency: str | None = None
 
 
 def get_supported_sources() -> list[str]:
@@ -156,7 +178,7 @@ def scrape_source(
         )
 
         if attrs_errors:
-            last_error = attrs_errors
+            last_error = _clarify_google_error(site, attrs_errors)
             logger.error(
                 "JobSpy attrs error: site=%s keyword=%r location=%r error=%s",
                 site,
@@ -164,7 +186,7 @@ def scrape_source(
                 location,
                 last_error,
             )
-            if attempt < attempts and _is_retryable(last_error):
+            if attempt < attempts and _is_retryable(attrs_errors):
                 _sleep_backoff(attempt, retry_backoff_seconds)
                 continue
             # Never report this as a clean empty search
@@ -211,12 +233,15 @@ def _build_kwargs(
         "results_wanted": results_wanted,
         "description_format": "markdown",
         "verbose": 0,
+        # Indeed already embeds descriptions in search GraphQL — avoid an
+        # extra blocked HTML round-trip. Other boards need detail fetches.
+        "fetch_description": site in SITES_NEEDING_DESCRIPTION_FETCH,
     }
 
     if location:
         kwargs["location"] = location
 
-    # country_indeed mainly matters for Indeed/Glassdoor
+    # country_indeed mainly matters for Indeed/Glassdoor — never for Naukri
     if site in {"indeed", "glassdoor"}:
         kwargs["country_indeed"] = country_indeed
 
@@ -227,10 +252,41 @@ def _build_kwargs(
         kwargs["is_remote"] = True
 
     if site == "google":
+        # Prefer JobSpy's native query shape ("… jobs near …"). When
+        # google_search_term is set it fully replaces search_term/location
+        # composition inside JobSpy's Google scraper. Live probes show Google
+        # still returns a JS shell either way — kept for correctness if JobSpy
+        # or Google HTML parsing recovers.
         place = location or country_indeed
-        kwargs["google_search_term"] = f"{keyword} jobs in {place}"
+        kwargs["google_search_term"] = f"{keyword} jobs near {place}"
+        # Google search cards do not carry usable descriptions via JobSpy.
+        kwargs["fetch_description"] = False
+
+    # Naukri is India-specific; do not inject unrelated country configuration.
+    if site == "naukri":
+        kwargs.pop("country_indeed", None)
 
     return kwargs
+
+
+def _clarify_google_error(site: str, message: str) -> str:
+    """Rewrite known Google scraper failures into an actionable unavailable reason."""
+    if site != "google":
+        return message
+    lower = (message or "").lower()
+    if (
+        "no job data returned" in lower
+        or "initial cursor not found" in lower
+        or "enable javascript" in lower
+        or "enablejs" in lower
+    ):
+        return GOOGLE_UNAVAILABLE_MESSAGE
+    return message
+
+
+def is_google_jobs_unavailable() -> bool:
+    """CareerPilot treats JobSpy Google Jobs as unavailable until JS rendering works."""
+    return GOOGLE_JOBS_STATUS == "unavailable"
 
 
 def _normalize_dataframe(
@@ -271,18 +327,23 @@ def _row_to_job(row: pd.Series, keyword: str) -> NormalizedJob | None:
     elif is_remote and not location:
         location = "Remote"
 
+    salary_min, salary_max, salary_currency = _structured_salary(row)
     return NormalizedJob(
         title=title,
         company=company,
         location=location,
         job_url=job_url,
         apply_url=apply_url,
-        description=_clean(row.get("description")),
+        # Keep JobSpy's full description (GraphQL HTML→markdown for Indeed).
+        description=_description_from_value(row.get("description")),
         salary=_format_salary(row),
         job_type=_format_job_type(row.get("job_type")),
         source=source,
         is_remote=is_remote or ("remote" in (location or "").lower()),
         search_keyword=keyword,
+        salary_min=salary_min,
+        salary_max=salary_max,
+        salary_currency=salary_currency,
     )
 
 
@@ -332,6 +393,24 @@ def _clean(value: Any) -> str | None:
     return text
 
 
+def _description_from_value(value: Any) -> str | None:
+    """
+    Preserve the full JobSpy description.
+
+    Only drops None/NaN/empty; does not truncate. Internal newlines and
+    markdown formatting from description_format=markdown are kept.
+    """
+    if value is None:
+        return None
+    if isinstance(value, float) and pd.isna(value):
+        return None
+    text = str(value)
+    stripped = text.strip()
+    if not stripped or stripped.lower() == "nan":
+        return None
+    return stripped
+
+
 def _as_bool(value: Any) -> bool:
     if value is None:
         return False
@@ -350,6 +429,7 @@ def _format_salary(row: pd.Series) -> str | None:
     minimum = row.get("min_amount")
     maximum = row.get("max_amount")
     currency = _clean(row.get("currency")) or ""
+    # Interval is folded into the human-readable string; Job has no interval column.
     interval = _clean(row.get("interval")) or ""
 
     min_text = _clean(minimum)
@@ -374,3 +454,24 @@ def _format_salary(row: pd.Series) -> str | None:
     if interval:
         salary = f"{salary}/{interval}"
     return salary
+
+
+def _structured_salary(
+    row: pd.Series,
+) -> tuple[float | None, float | None, str | None]:
+    """Map JobSpy min_amount / max_amount / currency; ignore NaN safely."""
+    salary_min = _as_float(row.get("min_amount"))
+    salary_max = _as_float(row.get("max_amount"))
+    salary_currency = _clean(row.get("currency"))
+    return salary_min, salary_max, salary_currency
+
+
+def _as_float(value: Any) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, float) and pd.isna(value):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None

@@ -33,7 +33,7 @@ def load_employers_config(path: str | None = None) -> dict[str, Any]:
         "max_pages": 3,
         "request_timeout_seconds": 20.0,
         "request_gap_seconds": 1.5,
-        "fetch_details": False,
+        "fetch_details": True,
         "max_retries": 1,
         "retry_backoff_seconds": 2.0,
     }
@@ -56,7 +56,8 @@ def load_employers_config(path: str | None = None) -> dict[str, Any]:
             defaults_raw.get("request_timeout_seconds", 20)
         ),
         "request_gap_seconds": float(defaults_raw.get("request_gap_seconds", 1.5)),
-        "fetch_details": bool(defaults_raw.get("fetch_details", False)),
+        # Prefer true so Workday CXS detail descriptions are captured at discovery.
+        "fetch_details": bool(defaults_raw.get("fetch_details", True)),
         "max_retries": int(defaults_raw.get("max_retries", 1)),
         "retry_backoff_seconds": float(
             defaults_raw.get("retry_backoff_seconds", 2.0)

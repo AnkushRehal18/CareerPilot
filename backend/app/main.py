@@ -14,6 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.models.database import init_db
 from app.routes.health import router as health_router
 from app.routes.jobs import router as jobs_router
+from app.routes.profile import router as profile_router
+from app.routes.resume import router as resume_router
 from app.utils.config import settings
 
 logging.basicConfig(
@@ -40,11 +42,14 @@ app.add_middleware(
 # Register route modules
 app.include_router(health_router)
 app.include_router(jobs_router)
+app.include_router(resume_router)
+app.include_router(profile_router)
 
 
 @app.on_event("startup")
 def on_startup() -> None:
     settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    settings.RESUME_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     init_db()
     logger.info(
         "CareerPilot started (env=%s, frontend=%s)",

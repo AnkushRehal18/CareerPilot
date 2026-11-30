@@ -72,14 +72,19 @@ class JobOut(BaseModel):
     salary_min: float | None = None
     salary_max: float | None = None
     salary_currency: str | None = None
+    salary_period: str | None = None
     job_type: str | None = None
     employment_type: str | None = None
     workplace_type: str | None = None
     skills: str | None = None
+    required_skills: str | None = None
+    preferred_skills: str | None = None
     qualifications: str | None = None
     education: str | None = None
     experience_min: float | None = None
     experience_max: float | None = None
+    responsibilities: str | None = None
+    description_normalized: str | None = None
     source: str
     is_remote: bool = False
     search_keyword: str | None = None
@@ -87,6 +92,8 @@ class JobOut(BaseModel):
     enrichment_attempted: bool = False
     enriched_at: datetime | None = None
     enrichment_error: str | None = None
+    enrichment_provenance: str | None = None
+    enrichment_tiers_used: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
