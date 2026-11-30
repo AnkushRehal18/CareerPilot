@@ -34,6 +34,17 @@ def _loads(raw: str | None, default: Any) -> Any:
         return default
 
 
+def _as_dict(item: Any) -> Any:
+    """Serialize a nested profile item whether it is a model or already a dict."""
+    if item is None:
+        return None
+    if hasattr(item, "model_dump"):
+        return item.model_dump()
+    if isinstance(item, dict):
+        return item
+    return item
+
+
 def apply_profile_data(row: CandidateProfile, data: CandidateProfileData) -> None:
     """Copy structured profile data onto an ORM row."""
     row.full_name = data.full_name
@@ -53,12 +64,15 @@ def apply_profile_data(row: CandidateProfile, data: CandidateProfileData) -> Non
     row.previous_job_titles = _dumps(data.previous_job_titles)
     row.companies = _dumps(data.companies)
     row.employment_history = _dumps(
-        [e.model_dump() for e in data.employment_history]
+        [_as_dict(e) for e in (data.employment_history or [])]
     )
-    row.skills = _dumps(data.skills.model_dump())
-    row.education = _dumps([e.model_dump() for e in data.education])
-    row.projects = _dumps([e.model_dump() for e in data.projects])
-    row.certifications = _dumps([e.model_dump() for e in data.certifications])
+    skills = data.skills
+    row.skills = _dumps(_as_dict(skills) if skills is not None else {})
+    row.education = _dumps([_as_dict(e) for e in (data.education or [])])
+    row.projects = _dumps([_as_dict(e) for e in (data.projects or [])])
+    row.certifications = _dumps(
+        [_as_dict(e) for e in (data.certifications or [])]
+    )
     row.evidence = _dumps(data.evidence)
 
 

@@ -2,9 +2,11 @@
 
 import {
   BriefcaseBusiness,
+  FileUp,
   LayoutDashboard,
   Radar,
   Settings,
+  UserRound,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -13,6 +15,8 @@ import { cn } from "@/lib/utils";
 
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/resume", label: "Resume", icon: FileUp },
+  { href: "/profile", label: "Profile", icon: UserRound },
   { href: "/jobs", label: "Jobs", icon: BriefcaseBusiness },
   { href: "/jobs/discover", label: "Discover", icon: Radar },
   { href: "/settings", label: "Settings", icon: Settings },

@@ -3,7 +3,7 @@ Pydantic schemas for resume upload and candidate profile APIs.
 """
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -13,6 +13,15 @@ class ExtractedValue(BaseModel):
 
     value: Any = None
     evidence: str | None = None
+
+
+class FieldEvidenceItem(BaseModel):
+    """Structured extraction evidence for an important field."""
+
+    field_name: str
+    extracted_value: str | None = None
+    source_text: str | None = None
+    confidence: Literal["high", "medium", "low"] | None = None
 
 
 class EmploymentEntry(BaseModel):
@@ -80,8 +89,55 @@ class CandidateProfileData(BaseModel):
     projects: list[ProjectEntry] = Field(default_factory=list)
     certifications: list[CertificationEntry] = Field(default_factory=list)
 
-    # Field name -> short source snippet(s)
+    # Field name -> short source snippet(s), optionally with confidence notes
     evidence: dict[str, str] = Field(default_factory=dict)
+
+
+class GeminiProfileSchema(CandidateProfileData):
+    """
+    Structured Gemini output schema.
+
+    Extends CandidateProfileData with optional field_evidence items that are
+    folded into `evidence` after validation (kept as dict[str, str] for storage).
+
+    Note: do not send the inherited `evidence: dict[str, str]` field to the
+    Gemini Developer API — free-form objects become JSON Schema
+    `additionalProperties`, which that API rejects. Use
+    `gemini_response_json_schema()` for the request schema.
+    """
+
+    field_evidence: list[FieldEvidenceItem] = Field(default_factory=list)
+
+
+def gemini_response_json_schema() -> dict:
+    """
+    JSON Schema for Gemini structured output on the Developer API.
+
+    Strips `evidence` (dict -> additionalProperties) and any remaining
+    `additionalProperties` keys that the Developer API rejects.
+    """
+    schema = GeminiProfileSchema.model_json_schema()
+
+    props = schema.get("properties")
+    if isinstance(props, dict):
+        props.pop("evidence", None)
+
+    required = schema.get("required")
+    if isinstance(required, list):
+        schema["required"] = [name for name in required if name != "evidence"]
+
+    def _scrub(node: Any) -> None:
+        if isinstance(node, dict):
+            node.pop("additionalProperties", None)
+            # Pydantic / JSON Schema drafts may nest under these keys.
+            for value in list(node.values()):
+                _scrub(value)
+        elif isinstance(node, list):
+            for value in node:
+                _scrub(value)
+
+    _scrub(schema)
+    return schema
 
 
 class CandidateProfileUpdate(BaseModel):
@@ -121,6 +177,8 @@ class ResumeUploadResponse(BaseModel):
     size_bytes: int
     extraction_status: str
     extraction_error: str | None = None
+    extraction_provider: str | None = None
+    extraction_model: str | None = None
     profile: CandidateProfileOut | None = None
     message: str
 
@@ -132,6 +190,8 @@ class ResumeStatusOut(BaseModel):
     size_bytes: int | None = None
     extraction_status: str | None = None
     extraction_error: str | None = None
+    extraction_provider: str | None = None
+    extraction_model: str | None = None
     has_extracted_text: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None

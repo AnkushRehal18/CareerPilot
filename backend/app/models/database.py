@@ -78,6 +78,27 @@ def init_db() -> None:
             if name not in columns:
                 conn.execute(text(ddl))
 
+        # Additive patches for resumes (Gemini metadata)
+        resume_columns = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(resumes)")).fetchall()
+        }
+        if resume_columns:
+            resume_patches = {
+                "extraction_provider": (
+                    "ALTER TABLE resumes ADD COLUMN extraction_provider VARCHAR(80)"
+                ),
+                "extraction_model": (
+                    "ALTER TABLE resumes ADD COLUMN extraction_model VARCHAR(120)"
+                ),
+                "extracted_at": (
+                    "ALTER TABLE resumes ADD COLUMN extracted_at DATETIME"
+                ),
+            }
+            for name, ddl in resume_patches.items():
+                if name not in resume_columns:
+                    conn.execute(text(ddl))
+
 
 
 def get_db() -> Generator[Session, None, None]:

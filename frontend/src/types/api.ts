@@ -107,3 +107,99 @@ export type JobSource =
   | "glassdoor"
   | "google"
   | "naukri";
+
+/** Source of truth: backend/app/schemas/profile.py */
+
+export interface EmploymentEntry {
+  job_title: string | null;
+  company: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  responsibilities: string[];
+  evidence?: string | null;
+}
+
+export interface EducationEntry {
+  degree: string | null;
+  institution: string | null;
+  field_of_study: string | null;
+  graduation_year: string | null;
+  marks: string | null;
+  evidence?: string | null;
+}
+
+export interface ProjectEntry {
+  name: string | null;
+  description: string | null;
+  technologies: string[];
+  evidence?: string | null;
+}
+
+export interface CertificationEntry {
+  name: string | null;
+  issuing_organization: string | null;
+  date: string | null;
+  evidence?: string | null;
+}
+
+export interface SkillsBucket {
+  technical_skills: string[];
+  programming_languages: string[];
+  frameworks: string[];
+  databases: string[];
+  tools_and_platforms: string[];
+  soft_skills: string[];
+}
+
+export interface CandidateProfile {
+  id: number;
+  resume_id: number | null;
+  created_at: string;
+  updated_at: string;
+  full_name: string | null;
+  email: string | null;
+  phone: string | null;
+  location: string | null;
+  linkedin_url: string | null;
+  github_url: string | null;
+  portfolio_url: string | null;
+  professional_summary: string | null;
+  total_experience_years: number | null;
+  current_job_title: string | null;
+  previous_job_titles: string[];
+  companies: string[];
+  employment_history: EmploymentEntry[];
+  skills: SkillsBucket;
+  education: EducationEntry[];
+  projects: ProjectEntry[];
+  certifications: CertificationEntry[];
+  evidence: Record<string, string>;
+}
+
+export type CandidateProfileUpdate = Partial<
+  Omit<CandidateProfile, "id" | "resume_id" | "created_at" | "updated_at">
+>;
+
+export interface ResumeUploadResponse {
+  resume_id: number;
+  original_filename: string;
+  file_type: string;
+  size_bytes: number;
+  extraction_status: string;
+  extraction_error: string | null;
+  profile: CandidateProfile | null;
+  message: string;
+}
+
+export interface ResumeStatus {
+  resume_id: number | null;
+  original_filename: string | null;
+  file_type: string | null;
+  size_bytes: number | null;
+  extraction_status: string | null;
+  extraction_error: string | null;
+  has_extracted_text: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+  message: string | null;
+}

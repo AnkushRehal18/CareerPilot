@@ -7,7 +7,11 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.models.resume import CandidateProfile
-from app.schemas.profile import CandidateProfileOut, CandidateProfileUpdate
+from app.schemas.profile import (
+    CandidateProfileData,
+    CandidateProfileOut,
+    CandidateProfileUpdate,
+)
 from app.services.profile_persistence import (
     apply_profile_data,
     row_to_profile_data,
@@ -40,7 +44,11 @@ def update_current_profile(
 
     current = row_to_profile_data(row)
     patch = updates.model_dump(exclude_unset=True)
-    merged = current.model_copy(update=patch)
+    # Re-validate after merge so nested list items (employment, education, …)
+    # stay as Pydantic models instead of plain dicts from model_dump().
+    merged = CandidateProfileData.model_validate(
+        {**current.model_dump(), **patch}
+    )
     apply_profile_data(row, merged)
     db.commit()
     db.refresh(row)

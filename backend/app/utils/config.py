@@ -25,6 +25,16 @@ class Settings:
     RESUME_UPLOAD_DIR: Path = UPLOAD_DIR / "resumes"
     RESUME_MAX_BYTES: int = int(os.getenv("RESUME_MAX_BYTES", str(5 * 1024 * 1024)))
 
+    # Gemini resume extraction (primary provider)
+    GEMINI_API_KEY: str | None = os.getenv("GEMINI_API_KEY") or None
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    GEMINI_TIMEOUT_MS: int = int(os.getenv("GEMINI_TIMEOUT_MS", "90000"))
+    GEMINI_MAX_RETRIES: int = int(os.getenv("GEMINI_MAX_RETRIES", "2"))
+    # When Gemini fails, optionally fall back to deterministic parsing
+    RESUME_EXTRACTION_FALLBACK: bool = os.getenv(
+        "RESUME_EXTRACTION_FALLBACK", "true"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
     _raw_database_url: str = os.getenv(
         "DATABASE_URL",
         f"sqlite:///{BASE_DIR / 'careerpilot.db'}",

@@ -32,6 +32,12 @@ class Resume(Base):
         index=True,
     )
     extraction_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    extraction_provider: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    extraction_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    extracted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

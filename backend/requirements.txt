@@ -9,3 +9,4 @@ beautifulsoup4==4.15.0
 python-multipart>=0.0.9
 pymupdf>=1.24
 python-docx>=1.1
+google-genai>=1.0

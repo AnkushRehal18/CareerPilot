@@ -8,3 +8,9 @@ export {
   getJobById,
   listJobs,
 } from "@/lib/api/jobs";
+export {
+  getProfile,
+  getResumeStatus,
+  updateProfile,
+  uploadResume,
+} from "@/lib/api/resume";
