@@ -6,6 +6,7 @@ export {
   enrichJob,
   enrichJobs,
   getJobById,
+  listJobMatches,
   listJobs,
 } from "@/lib/api/jobs";
 export {

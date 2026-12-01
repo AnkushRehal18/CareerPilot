@@ -52,9 +52,37 @@ class Settings:
     JOB_MATCH_EVAL_CONCURRENCY: int = int(
         os.getenv("JOB_MATCH_EVAL_CONCURRENCY", "2")
     )
-    # Conservative shortlist of jobs considered for new evaluations per request
+    # Max unevaluated/retryable jobs considered for selection per request
+    # (not a permanent exclusion of older jobs — backlog advances across requests)
     JOB_MATCH_SHORTLIST_LIMIT: int = int(
         os.getenv("JOB_MATCH_SHORTLIST_LIMIT", "40")
+    )
+    # Failed evaluation retry policy
+    JOB_MATCH_MAX_FAILURE_RETRIES: int = int(
+        os.getenv("JOB_MATCH_MAX_FAILURE_RETRIES", "5")
+    )
+    JOB_MATCH_RETRY_BASE_DELAY_SEC: int = int(
+        os.getenv("JOB_MATCH_RETRY_BASE_DELAY_SEC", "30")
+    )
+    JOB_MATCH_RETRY_MAX_DELAY_SEC: int = int(
+        os.getenv("JOB_MATCH_RETRY_MAX_DELAY_SEC", "900")
+    )
+    # Stale in_progress claims can be reclaimed after this many seconds
+    JOB_MATCH_CLAIM_TIMEOUT_SEC: int = int(
+        os.getenv("JOB_MATCH_CLAIM_TIMEOUT_SEC", "180")
+    )
+    # Bound large free-text fields sent to Gemini
+    JOB_MATCH_MAX_JOB_DESCRIPTION_CHARS: int = int(
+        os.getenv("JOB_MATCH_MAX_JOB_DESCRIPTION_CHARS", "8000")
+    )
+    JOB_MATCH_MAX_JOB_SECTION_CHARS: int = int(
+        os.getenv("JOB_MATCH_MAX_JOB_SECTION_CHARS", "4000")
+    )
+    JOB_MATCH_MAX_PROJECT_DESCRIPTION_CHARS: int = int(
+        os.getenv("JOB_MATCH_MAX_PROJECT_DESCRIPTION_CHARS", "1500")
+    )
+    JOB_MATCH_MAX_SUMMARY_CHARS: int = int(
+        os.getenv("JOB_MATCH_MAX_SUMMARY_CHARS", "2000")
     )
 
     _raw_database_url: str = os.getenv(

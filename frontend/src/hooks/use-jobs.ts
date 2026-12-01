@@ -7,10 +7,13 @@ import {
   enrichJob,
   enrichJobs,
   getJobById,
-  getMatchedJobById,
   listJobMatches,
   listJobs,
 } from "@/lib/api";
+import {
+  findMatchedJobInCache,
+  seedMatchedJobCache,
+} from "@/lib/match-utils";
 import type {
   DiscoverRequest,
   EnrichOneRequest,
@@ -18,6 +21,13 @@ import type {
   JobListParams,
   JobMatchListParams,
 } from "@/types/api";
+
+/** Avoid window-focus refetch storms that would re-trigger Gemini batches. */
+const MATCH_QUERY_OPTIONS = {
+  staleTime: 60_000,
+  refetchOnWindowFocus: false as const,
+  refetchOnReconnect: false as const,
+};
 
 export function useJobs(params: JobListParams) {
   return useQuery({
@@ -35,17 +45,33 @@ export function useJob(id: number) {
 }
 
 export function useJobMatches(params: JobMatchListParams) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["job-matches", params],
-    queryFn: () => listJobMatches(params),
+    queryFn: async () => {
+      const data = await listJobMatches(params);
+      seedMatchedJobCache(queryClient, data.items);
+      return data;
+    },
+    ...MATCH_QUERY_OPTIONS,
   });
 }
 
+/**
+ * Resolve match insights from React Query cache only.
+ * Does not call /api/jobs/matches (would trigger Gemini evaluations).
+ */
 export function useJobMatch(id: number) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["job-match", id],
-    queryFn: () => getMatchedJobById(id),
+    queryFn: () => findMatchedJobInCache(queryClient, id),
     enabled: Number.isFinite(id) && id > 0,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    // Re-read cache when remounting after Recommended Jobs seeded entries.
+    refetchOnMount: true,
   });
 }
 
@@ -68,8 +94,8 @@ export function useEnrichJob(jobId: number) {
     onSuccess: (job) => {
       queryClient.setQueryData(["job", jobId], job);
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
-      void queryClient.invalidateQueries({ queryKey: ["job-matches"] });
-      void queryClient.invalidateQueries({ queryKey: ["job-match", jobId] });
+      // Do not invalidate job-matches here — enriching a posting should not
+      // force a new Gemini evaluation batch from the detail page.
     },
   });
 }
@@ -80,8 +106,6 @@ export function useEnrichJobs() {
     mutationFn: (payload: EnrichRequest = {}) => enrichJobs(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
-      void queryClient.invalidateQueries({ queryKey: ["job-matches"] });
-      void queryClient.invalidateQueries({ queryKey: ["job-match"] });
     },
   });
 }

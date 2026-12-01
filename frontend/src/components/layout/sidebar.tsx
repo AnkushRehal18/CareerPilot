@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Radar,
   Settings,
+  Sparkles,
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
@@ -18,6 +19,7 @@ const navItems = [
   { href: "/resume", label: "Resume", icon: FileUp },
   { href: "/profile", label: "Profile", icon: UserRound },
   { href: "/jobs", label: "Jobs", icon: BriefcaseBusiness },
+  { href: "/jobs/recommended", label: "Recommended", icon: Sparkles },
   { href: "/jobs/discover", label: "Discover", icon: Radar },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

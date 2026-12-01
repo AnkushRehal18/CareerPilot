@@ -9,6 +9,8 @@ from __future__ import annotations
 from typing import Any
 
 from app.schemas.profile import CandidateProfileData, SkillsBucket
+from app.services.context_text import truncate_text
+from app.utils.config import settings
 
 
 def _clean_str(value: str | None) -> str | None:
@@ -36,16 +38,27 @@ def _clean_list(values: list[str] | None) -> list[str]:
 def build_candidate_context(profile: CandidateProfileData) -> dict[str, Any]:
     """Return a JSON-serializable candidate context for matching prompts."""
     skills = profile.skills or SkillsBucket()
+    truncated_flag = [False]
 
     employment: list[dict[str, Any]] = []
     for entry in profile.employment_history or []:
+        responsibilities = _clean_list(entry.responsibilities)
+        # Bound each responsibility bullet lightly via joined truncation
+        joined = "\n".join(responsibilities)
+        joined_trunc = truncate_text(
+            joined,
+            limit=settings.JOB_MATCH_MAX_JOB_SECTION_CHARS,
+            truncated_flag=truncated_flag,
+        )
         employment.append(
             {
                 "job_title": _clean_str(entry.job_title) or "unavailable",
                 "company": _clean_str(entry.company) or "unavailable",
                 "start_date": _clean_str(entry.start_date) or "unavailable",
                 "end_date": _clean_str(entry.end_date) or "unavailable",
-                "responsibilities": _clean_list(entry.responsibilities),
+                "responsibilities": (
+                    joined_trunc.split("\n") if joined_trunc else []
+                ),
             }
         )
 
@@ -54,7 +67,12 @@ def build_candidate_context(profile: CandidateProfileData) -> dict[str, Any]:
         projects.append(
             {
                 "name": _clean_str(project.name) or "unavailable",
-                "description": _clean_str(project.description) or "unavailable",
+                "description": truncate_text(
+                    _clean_str(project.description),
+                    limit=settings.JOB_MATCH_MAX_PROJECT_DESCRIPTION_CHARS,
+                    truncated_flag=truncated_flag,
+                )
+                or "unavailable",
                 "technologies": _clean_list(project.technologies),
             }
         )
@@ -82,7 +100,7 @@ def build_candidate_context(profile: CandidateProfileData) -> dict[str, Any]:
             }
         )
 
-    return {
+    context: dict[str, Any] = {
         "technical_skills": {
             "programming_languages": _clean_list(skills.programming_languages),
             "frameworks": _clean_list(skills.frameworks),
@@ -103,7 +121,15 @@ def build_candidate_context(profile: CandidateProfileData) -> dict[str, Any]:
         "education": education or "unavailable",
         "certifications": certifications or "unavailable",
         "location": _clean_str(profile.location) or "unavailable",
-        "professional_summary": _clean_str(profile.professional_summary)
+        "professional_summary": truncate_text(
+            _clean_str(profile.professional_summary),
+            limit=settings.JOB_MATCH_MAX_SUMMARY_CHARS,
+            truncated_flag=truncated_flag,
+        )
         or "unavailable",
         "companies": _clean_list(profile.companies) or "unavailable",
     }
+    # Only attach when true so non-truncated contexts keep prior fingerprints.
+    if truncated_flag[0]:
+        context["context_truncated"] = True
+    return context

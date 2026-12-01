@@ -115,38 +115,74 @@ def _parse_evaluation_output(raw_text: str | None) -> GeminiJobEvaluationSchema:
         ) from exc
 
 
+def level_for_score(score: float) -> str:
+    """Deterministic level bands aligned with the API contract."""
+    if score >= 80:
+        return "Excellent"
+    if score >= 65:
+        return "Good"
+    if score >= 50:
+        return "Moderate"
+    return "Low"
+
+
+def recommendation_for_score(score: float) -> str:
+    """Deterministic recommendation bands consistent with the score."""
+    if score >= 80:
+        return "Strong Match"
+    if score >= 50:
+        return "Potential Match"
+    return "Weak Match"
+
+
 def _normalize_evaluation(
     evaluation: GeminiJobEvaluationSchema,
 ) -> GeminiJobEvaluationSchema:
-    """Clamp score and align insufficient-information outcomes."""
+    """
+    Normalize Gemini output without a second weighted scoring formula.
+
+    - Invalid / non-numeric scores become insufficient (null), not 0.
+    - Valid scores are clamped to 0–100.
+    - match_level and recommendation are forced consistent with the score.
+    """
     data = evaluation.model_dump()
     if not evaluation.sufficient_information:
         data["match_score"] = None
         data["match_level"] = None
-        if not data.get("recommendation"):
-            data["recommendation"] = "Weak Match"
+        data["recommendation"] = "Weak Match"
         return GeminiJobEvaluationSchema.model_validate(data)
 
     score = evaluation.match_score
     if score is None:
         data["sufficient_information"] = False
         data["match_level"] = None
+        data["recommendation"] = "Weak Match"
         return GeminiJobEvaluationSchema.model_validate(data)
 
-    score_f = float(score)
+    try:
+        score_f = float(score)
+    except (TypeError, ValueError):
+        data["match_score"] = None
+        data["match_level"] = None
+        data["sufficient_information"] = False
+        data["recommendation"] = "Weak Match"
+        data["explanation"] = (
+            (data.get("explanation") or "")
+            + " Invalid match_score from model; treated as insufficient information."
+        ).strip()
+        return GeminiJobEvaluationSchema.model_validate(data)
+
+    if score_f != score_f:  # NaN
+        data["match_score"] = None
+        data["match_level"] = None
+        data["sufficient_information"] = False
+        data["recommendation"] = "Weak Match"
+        return GeminiJobEvaluationSchema.model_validate(data)
+
     score_f = max(0.0, min(100.0, score_f))
     data["match_score"] = round(score_f, 1)
-
-    if not data.get("match_level"):
-        if score_f >= 80:
-            data["match_level"] = "Excellent"
-        elif score_f >= 65:
-            data["match_level"] = "Good"
-        elif score_f >= 50:
-            data["match_level"] = "Moderate"
-        else:
-            data["match_level"] = "Low"
-
+    data["match_level"] = level_for_score(score_f)
+    data["recommendation"] = recommendation_for_score(score_f)
     return GeminiJobEvaluationSchema.model_validate(data)
 
 

@@ -10,7 +10,6 @@ import type {
   JobListResponse,
   JobMatchListParams,
   JobMatchListResponse,
-  MatchedJob,
 } from "@/types/api";
 
 export async function listJobs(
@@ -55,26 +54,6 @@ export async function listJobMatches(
     },
   );
   return data;
-}
-
-export async function getMatchedJobById(
-  id: number,
-): Promise<MatchedJob | null> {
-  // Backend has no per-job match endpoint; resolve from ranked match pages.
-  let page = 1;
-  const pageSize = 100;
-  while (true) {
-    const result = await listJobMatches({ page, page_size: pageSize });
-    if (result.profile_id == null && result.total === 0) {
-      return null;
-    }
-    const match = result.items.find((job) => job.id === id);
-    if (match) return match;
-    if (page * pageSize >= result.total || result.items.length === 0) {
-      return null;
-    }
-    page += 1;
-  }
 }
 
 export async function discoverJobs(

@@ -100,6 +100,30 @@ def init_db() -> None:
                 if name not in resume_columns:
                     conn.execute(text(ddl))
 
+        # Additive patches for AI job evaluations (retry / claim)
+        eval_columns = {
+            row[1]
+            for row in conn.execute(
+                text("PRAGMA table_info(ai_job_evaluations)")
+            ).fetchall()
+        }
+        if eval_columns:
+            eval_patches = {
+                "retry_count": (
+                    "ALTER TABLE ai_job_evaluations ADD COLUMN retry_count "
+                    "INTEGER NOT NULL DEFAULT 0"
+                ),
+                "next_retry_at": (
+                    "ALTER TABLE ai_job_evaluations ADD COLUMN next_retry_at DATETIME"
+                ),
+                "claimed_at": (
+                    "ALTER TABLE ai_job_evaluations ADD COLUMN claimed_at DATETIME"
+                ),
+            }
+            for name, ddl in eval_patches.items():
+                if name not in eval_columns:
+                    conn.execute(text(ddl))
+
 
 
 def get_db() -> Generator[Session, None, None]:

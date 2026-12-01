@@ -49,12 +49,13 @@ export default function RecommendedJobsPage() {
     query.isSuccess &&
     query.data?.profile_id == null &&
     (query.data?.message != null || total === 0);
+  const engine = query.data?.evaluation_engine ?? "gemini";
 
   return (
     <>
       <Header
         title="Recommended Jobs"
-        description="Jobs ranked against your saved profile by the matching engine"
+        description="Jobs ranked against your saved profile by Gemini"
       />
       <main className="flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-end sm:justify-between">
@@ -80,10 +81,16 @@ export default function RecommendedJobsPage() {
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">
+              A minimum score shows only successful Gemini evaluations. Pending,
+              failed, and insufficient-information jobs are excluded — that does
+              not mean they are poor matches.
+            </p>
           </div>
           <p className="text-sm text-muted-foreground">
-            Sorted by backend match score · {total} result
+            Engine: {engine} · Sorted by Gemini match score · {total} result
             {total === 1 ? "" : "s"}
+            {query.isFetching && !query.isLoading ? " · Updating…" : ""}
           </p>
         </div>
 
@@ -144,7 +151,7 @@ export default function RecommendedJobsPage() {
             title="No matching jobs"
             description={
               selected.minScore != null
-                ? "Try lowering the minimum score filter, or discover more jobs."
+                ? "No successful evaluations meet this score yet. Lower the filter, or keep “All” to see pending and failed evaluations too."
                 : "Discover jobs first, then return here for ranked recommendations."
             }
           />

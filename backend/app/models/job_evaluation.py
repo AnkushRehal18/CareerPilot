@@ -44,7 +44,7 @@ class AiJobEvaluation(Base):
         String(64), nullable=False, index=True
     )
 
-    # success | failed | insufficient_information
+    # success | failed | insufficient_information | in_progress
     status: Mapped[str] = mapped_column(
         String(40),
         nullable=False,
@@ -54,6 +54,15 @@ class AiJobEvaluation(Base):
     )
     error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retry_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    next_retry_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    claimed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

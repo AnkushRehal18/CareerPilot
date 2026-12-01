@@ -15,14 +15,19 @@ export interface Job {
   salary_min: number | null;
   salary_max: number | null;
   salary_currency: string | null;
+  salary_period?: string | null;
   job_type: string | null;
   employment_type: string | null;
   workplace_type: string | null;
   skills: string | null;
+  required_skills?: string | null;
+  preferred_skills?: string | null;
   qualifications: string | null;
   education: string | null;
   experience_min: number | null;
   experience_max: number | null;
+  responsibilities?: string | null;
+  description_normalized?: string | null;
   source: string;
   is_remote: boolean;
   search_keyword: string | null;
@@ -30,6 +35,8 @@ export interface Job {
   enrichment_attempted: boolean;
   enriched_at: string | null;
   enrichment_error: string | null;
+  enrichment_provenance?: string | null;
+  enrichment_tiers_used?: string | null;
   created_at: string;
 }
 
@@ -198,8 +205,84 @@ export interface ResumeStatus {
   size_bytes: number | null;
   extraction_status: string | null;
   extraction_error: string | null;
+  extraction_provider?: string | null;
+  extraction_model?: string | null;
   has_extracted_text: boolean;
   created_at: string | null;
   updated_at: string | null;
   message: string | null;
+}
+
+/** Source of truth: backend/app/schemas/job.py + job_evaluation.py */
+
+export type MatchLevel = "Excellent" | "Good" | "Moderate" | "Low";
+
+export type MatchRecommendation =
+  | "Strong Match"
+  | "Potential Match"
+  | "Weak Match";
+
+export type EvaluationStatus =
+  | "success"
+  | "pending"
+  | "failed"
+  | "insufficient_information"
+  | "in_progress";
+
+export type CompatibilityLabel =
+  | "Strong"
+  | "Good"
+  | "Partial"
+  | "Weak"
+  | "Unknown";
+
+export interface FactorBreakdown {
+  factor: string;
+  score: number | null;
+  configured_weight: number;
+  effective_weight: number | null;
+  included: boolean;
+  unavailable_reason: string | null;
+  details: Record<string, unknown> | null;
+}
+
+export interface MatchedJob extends Job {
+  match_score: number | null;
+  match_level: MatchLevel | string | null;
+  recommendation: MatchRecommendation | string | null;
+  matched_skills: string[];
+  missing_skills: string[];
+  missing_required_skills: string[];
+  missing_preferred_skills: string[];
+  transferable_skills: string[];
+  relevant_experience: string[];
+  strengths: string[];
+  concerns: string[];
+  score_breakdown: FactorBreakdown[];
+  match_reasons: string[];
+  improvement_suggestions: string[];
+  match_explanation: string | null;
+  skill_compatibility: CompatibilityLabel | string | null;
+  experience_compatibility: CompatibilityLabel | string | null;
+  role_relevance: CompatibilityLabel | string | null;
+  evaluation_status: EvaluationStatus | string | null;
+  evaluation_cached: boolean;
+  sufficient_information: boolean | null;
+  evaluation_error: string | null;
+}
+
+export interface JobMatchListParams {
+  page?: number;
+  page_size?: number;
+  min_score?: number | null;
+}
+
+export interface JobMatchListResponse {
+  items: MatchedJob[];
+  total: number;
+  page: number;
+  page_size: number;
+  profile_id: number | null;
+  message: string | null;
+  evaluation_engine: string;
 }
