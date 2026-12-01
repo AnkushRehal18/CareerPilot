@@ -16,9 +16,11 @@ from app.schemas.job import (
     EnrichRequest,
     EnrichResponse,
     JobListResponse,
+    JobMatchListResponse,
     JobOut,
+    MatchedJobOut,
 )
-from app.services import discovery_service, job_enrichment_service
+from app.services import discovery_service, job_enrichment_service, job_recommendation_service
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +119,96 @@ async def enrich_one_job(
         enriched.enrichment_error,
     )
     return JobOut.model_validate(enriched)
+
+
+@router.get("/matches", response_model=JobMatchListResponse)
+def list_job_matches(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    min_score: float | None = Query(
+        None,
+        ge=0,
+        le=100,
+        description="Minimum match score (0–100). Null-score jobs are excluded when set.",
+    ),
+    db: Session = Depends(get_db),
+) -> JobMatchListResponse:
+    """
+    Rank saved jobs against the current CandidateProfile.
+
+    Declared before path params so `/matches` is not captured as an id.
+    """
+    logger.info(
+        "GET /api/jobs/matches page=%s page_size=%s min_score=%s",
+        page,
+        page_size,
+        min_score,
+    )
+    results, total, profile, profile_id = job_recommendation_service.recommend_jobs(
+        db,
+        page=page,
+        page_size=page_size,
+        min_score=min_score,
+    )
+    if profile is None:
+        return JobMatchListResponse(
+            items=[],
+            total=0,
+            page=page,
+            page_size=page_size,
+            profile_id=None,
+            message="No candidate profile found. Upload a resume or create a profile first.",
+            evaluation_engine="gemini",
+        )
+
+    items: list[MatchedJobOut] = []
+    for result in results:
+        base = JobOut.model_validate(result.job).model_dump()
+        items.append(
+            MatchedJobOut(
+                **base,
+                match_score=result.match_score,
+                match_level=result.match_level,
+                recommendation=result.recommendation,
+                matched_skills=result.matched_skills,
+                missing_skills=result.missing_skills,
+                missing_required_skills=result.missing_required_skills,
+                missing_preferred_skills=result.missing_preferred_skills,
+                transferable_skills=result.transferable_skills,
+                relevant_experience=result.relevant_experience,
+                strengths=result.strengths,
+                concerns=result.concerns,
+                score_breakdown=job_recommendation_service.factor_breakdown_models(
+                    result.score_breakdown
+                ),
+                match_reasons=result.match_reasons,
+                improvement_suggestions=result.improvement_suggestions,
+                match_explanation=result.match_explanation,
+                skill_compatibility=result.skill_compatibility,
+                experience_compatibility=result.experience_compatibility,
+                role_relevance=result.role_relevance,
+                evaluation_status=result.evaluation_status,
+                evaluation_cached=result.evaluation_cached,
+                sufficient_information=result.sufficient_information,
+                evaluation_error=result.evaluation_error,
+            )
+        )
+
+    logger.info(
+        "GET /api/jobs/matches returned %s of %s (profile_id=%s engine=gemini)",
+        len(items),
+        total,
+        profile_id,
+    )
+    return JobMatchListResponse(
+        items=items,
+        total=total,
+        page=page,
+        page_size=page_size,
+        profile_id=profile_id,
+        message=None,
+        evaluation_engine="gemini",
+    )
 
 
 @router.get("", response_model=JobListResponse)

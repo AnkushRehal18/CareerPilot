@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import base64
 import logging
-import re
 import time
 from typing import Any
 
@@ -27,39 +26,22 @@ from app.services.extraction.base import (
     fold_field_evidence,
     is_usable_profile,
 )
+from app.services.gemini_client import (
+    build_genai_client,
+    build_httpx_client,
+    exception_http_status,
+    map_api_error as map_gemini_api_error,
+    require_api_key,
+    sanitize_error_text,
+)
 from app.utils.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Patterns that may appear in SDK errors; never log raw matches.
-_SENSITIVE_PATTERNS = (
-    re.compile(r"(?i)(api[_-]?key|authorization|bearer)\s*[:=]\s*\S+"),
-    re.compile(r"\bAIza[0-9A-Za-z\-_]{10,}\b"),
-    re.compile(
-        r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"
-    ),
-    re.compile(
-        r"(?:\+?\d[\d\-\s().]{7,}\d)"
-    ),
-)
-
 
 def _sanitize_error_text(text: str, *, api_key: str | None = None) -> str:
     """Strip keys and common PII from diagnostic messages before logging."""
-    cleaned = str(text or "")
-    if api_key:
-        cleaned = cleaned.replace(api_key, "[REDACTED_API_KEY]")
-    for pattern in _SENSITIVE_PATTERNS:
-        cleaned = pattern.sub("[REDACTED]", cleaned)
-    return cleaned[:800]
-
-
-def _exception_http_status(exc: BaseException) -> int | None:
-    for attr in ("code", "status_code", "status"):
-        value = getattr(exc, attr, None)
-        if isinstance(value, int):
-            return value
-    return None
+    return sanitize_error_text(text, api_key=api_key)
 
 
 def _log_gemini_attempt_failure(
@@ -71,7 +53,7 @@ def _log_gemini_attempt_failure(
     api_key: str | None,
 ) -> None:
     """Log original exception diagnostics for each failed Gemini attempt."""
-    http_status = _exception_http_status(exc)
+    http_status = exception_http_status(exc)
     raw_message = getattr(exc, "message", None) or str(exc)
     sanitized = _sanitize_error_text(raw_message, api_key=api_key)
     logger.exception(
@@ -123,122 +105,33 @@ PROVIDER_NAME = "gemini"
 
 
 def _require_api_key() -> str:
-    key = (settings.GEMINI_API_KEY or "").strip()
-    if not key:
-        raise ExtractionProviderError(
-            "Gemini API key is not configured. Set GEMINI_API_KEY in the backend environment.",
-            code="missing_api_key",
-            retryable=False,
-        )
-    return key
+    try:
+        return require_api_key()
+    except Exception as exc:
+        from app.services.gemini_client import GeminiClientError
+
+        if isinstance(exc, GeminiClientError):
+            raise ExtractionProviderError(
+                str(exc), code=exc.code, retryable=exc.retryable
+            ) from exc
+        raise
 
 
 def _map_api_error(exc: Exception) -> ExtractionProviderError:
-    code = _exception_http_status(exc)
-    message = getattr(exc, "message", None) or str(exc)
-
-    is_api_error = False
-    try:
-        from google.genai import errors as genai_errors
-
-        is_api_error = isinstance(exc, genai_errors.APIError)
-    except ImportError:  # pragma: no cover
-        is_api_error = False
-
-    try:
-        from google.genai import _interactions as inter_errors
-
-        is_api_error = is_api_error or isinstance(
-            exc,
-            (
-                inter_errors.APIStatusError,
-                inter_errors.APITimeoutError,
-                inter_errors.APIConnectionError,
-            ),
-        )
-    except ImportError:  # pragma: no cover
-        pass
-
-    if is_api_error or isinstance(code, int):
-        http_code = int(code or 0)
-        if http_code in (401, 403):
-            return ExtractionProviderError(
-                "Gemini API key is invalid or unauthorized.",
-                code="invalid_api_key",
-                retryable=False,
-            )
-        if http_code == 429:
-            return ExtractionProviderError(
-                "Gemini rate limit or quota exceeded. Try again later.",
-                code="rate_limit",
-                retryable=True,
-            )
-        if http_code in (408, 504) or "timeout" in str(message).lower() or "deadline" in str(message).lower():
-            return ExtractionProviderError(
-                "Gemini request timed out.",
-                code="timeout",
-                retryable=True,
-            )
-        if http_code in (503,) or "high demand" in str(message).lower() or "unavailable" in str(message).lower():
-            return ExtractionProviderError(
-                "Gemini service temporarily unavailable. Try again later.",
-                code="service_unavailable",
-                retryable=True,
-            )
-        if http_code >= 500:
-            return ExtractionProviderError(
-                "Gemini service error. Try again later.",
-                code="service_error",
-                retryable=True,
-            )
-        if http_code == 404:
-            safe_detail = _sanitize_error_text(str(message))
-            return ExtractionProviderError(
-                f"Gemini model or endpoint not found (404): {safe_detail}",
-                code="not_found",
-                retryable=False,
-            )
-        safe_detail = _sanitize_error_text(str(message))
-        return ExtractionProviderError(
-            f"Gemini request failed ({http_code}): {safe_detail}",
-            code="gemini_error",
-            retryable=False,
-        )
-
-    text = str(exc).lower()
-    if "timeout" in text or "timed out" in text or "deadline" in text:
-        return ExtractionProviderError(
-            "Gemini request timed out.",
-            code="timeout",
-            retryable=True,
-        )
-    if "additionalproperties" in text:
-        return ExtractionProviderError(
-            "Gemini rejected the response schema (additionalProperties is not "
-            "supported on the Gemini Developer API).",
-            code="schema_unsupported",
-            retryable=False,
-        )
+    mapped = map_gemini_api_error(exc)
     return ExtractionProviderError(
-        f"Gemini request failed: {_sanitize_error_text(str(exc))}",
-        code="gemini_error",
-        retryable=False,
+        str(mapped),
+        code=mapped.code,
+        retryable=mapped.retryable,
     )
 
 
-def _build_client(api_key: str):
-    from google import genai
-    from google.genai import types
+def _build_httpx_client():
+    return build_httpx_client()
 
-    return genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(
-            timeout=settings.GEMINI_TIMEOUT_MS,
-            retry_options=types.HttpRetryOptions(
-                attempts=1,  # we manage limited retries ourselves
-            ),
-        ),
-    )
+
+def _build_client(api_key: str, *, httpx_client):
+    return build_genai_client(api_key, httpx_client=httpx_client)
 
 
 def _interaction_input_for_pdf(data: bytes) -> list[dict[str, Any]]:
@@ -385,51 +278,95 @@ def extract_with_gemini(
             code="missing_dependency",
         ) from exc
 
-    client = _build_client(api_key)
-
     max_attempts = max(1, settings.GEMINI_MAX_RETRIES + 1)
     last_error: ExtractionProviderError | None = None
+    httpx_client = _build_httpx_client()
+    started = time.monotonic()
 
-    for attempt in range(max_attempts):
-        try:
-            interaction = _create_interaction(
-                client,
-                model_name=model_name,
-                interaction_input=interaction_input,
-            )
-            output_text = getattr(interaction, "output_text", None)
-            return _parse_interaction_output(output_text, model_name)
-        except ExtractionProviderError as exc:
-            last_error = exc
-            logger.exception(
-                "Gemini extraction attempt %s/%s failed "
-                "mapped_code=%s retryable=%s http_status=%s exc_type=%s detail=%s",
+    try:
+        client = _build_client(api_key, httpx_client=httpx_client)
+        logger.info(
+            "Gemini extraction starting model=%s file_type=%s "
+            "attempts=%s force_ipv4=%s",
+            model_name,
+            ft,
+            max_attempts,
+            settings.GEMINI_FORCE_IPV4,
+        )
+
+        for attempt in range(max_attempts):
+            attempt_started = time.monotonic()
+            logger.info(
+                "Gemini API call attempt %s/%s starting",
                 attempt + 1,
                 max_attempts,
-                exc.code,
-                exc.retryable,
-                None,
-                f"{type(exc).__module__}.{type(exc).__name__}",
-                _sanitize_error_text(str(exc), api_key=api_key),
             )
-            if not exc.retryable or attempt >= max_attempts - 1:
-                raise
-            time.sleep(min(2 ** attempt, 8))
-        except Exception as exc:
-            mapped = _map_api_error(exc)
-            last_error = mapped
-            _log_gemini_attempt_failure(
-                attempt=attempt + 1,
-                max_attempts=max_attempts,
-                exc=exc,
-                mapped=mapped,
-                api_key=api_key,
-            )
-            if not mapped.retryable or attempt >= max_attempts - 1:
-                raise mapped from exc
-            time.sleep(min(2 ** attempt, 8))
+            try:
+                interaction = _create_interaction(
+                    client,
+                    model_name=model_name,
+                    interaction_input=interaction_input,
+                )
+                output_text = getattr(interaction, "output_text", None)
+                logger.info(
+                    "Gemini API call attempt %s/%s succeeded in %.1fs "
+                    "(total=%.1fs, output_chars=%s)",
+                    attempt + 1,
+                    max_attempts,
+                    time.monotonic() - attempt_started,
+                    time.monotonic() - started,
+                    len(output_text or ""),
+                )
+                return _parse_interaction_output(output_text, model_name)
+            except ExtractionProviderError as exc:
+                last_error = exc
+                logger.exception(
+                    "Gemini extraction attempt %s/%s failed after %.1fs "
+                    "mapped_code=%s retryable=%s http_status=%s "
+                    "exc_type=%s detail=%s",
+                    attempt + 1,
+                    max_attempts,
+                    time.monotonic() - attempt_started,
+                    exc.code,
+                    exc.retryable,
+                    None,
+                    f"{type(exc).__module__}.{type(exc).__name__}",
+                    _sanitize_error_text(str(exc), api_key=api_key),
+                )
+                if not exc.retryable or attempt >= max_attempts - 1:
+                    raise
+                time.sleep(min(2 ** attempt, 8))
+            except Exception as exc:
+                mapped = _map_api_error(exc)
+                last_error = mapped
+                logger.warning(
+                    "Gemini extraction attempt %s/%s failed after %.1fs "
+                    "(pre-map)",
+                    attempt + 1,
+                    max_attempts,
+                    time.monotonic() - attempt_started,
+                )
+                _log_gemini_attempt_failure(
+                    attempt=attempt + 1,
+                    max_attempts=max_attempts,
+                    exc=exc,
+                    mapped=mapped,
+                    api_key=api_key,
+                )
+                if not mapped.retryable or attempt >= max_attempts - 1:
+                    raise mapped from exc
+                time.sleep(min(2 ** attempt, 8))
 
-    raise last_error or ExtractionProviderError(
-        "Gemini extraction failed.",
-        code="gemini_error",
-    )
+        raise last_error or ExtractionProviderError(
+            "Gemini extraction failed.",
+            code="gemini_error",
+        )
+    finally:
+        try:
+            httpx_client.close()
+        except Exception:  # pragma: no cover
+            logger.debug("Gemini httpx client close failed", exc_info=True)
+        logger.info(
+            "Gemini extraction finished in %.1fs",
+            time.monotonic() - started,
+        )

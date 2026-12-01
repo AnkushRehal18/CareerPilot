@@ -25,6 +25,7 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 def init_db() -> None:
     """Create tables if they do not exist yet, and apply tiny SQLite column patches."""
     from app.models import job as _job  # noqa: F401
+    from app.models import job_evaluation as _job_evaluation  # noqa: F401
     from app.models import resume as _resume  # noqa: F401
     from sqlalchemy import text
 

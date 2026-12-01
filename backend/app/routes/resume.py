@@ -35,6 +35,10 @@ async def upload_resume(
     )
 
     data = await file.read()
+    logger.info(
+        "POST /api/resume/upload bytes_received=%s",
+        len(data),
+    )
     if not data:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
@@ -46,6 +50,8 @@ async def upload_resume(
         )
 
     try:
+        # Runs local store + Gemini extraction; can take tens of seconds.
+        logger.info("POST /api/resume/upload handing off to upload_and_extract")
         result = upload_and_extract(
             db,
             data=data,
@@ -56,9 +62,10 @@ async def upload_resume(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     logger.info(
-        "POST /api/resume/upload done resume_id=%s status=%s",
+        "POST /api/resume/upload done resume_id=%s status=%s provider=%s",
         result.resume_id,
         result.extraction_status,
+        result.extraction_provider,
     )
     return result
 

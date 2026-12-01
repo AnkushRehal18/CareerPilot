@@ -144,3 +144,55 @@ class EnrichResponse(BaseModel):
     succeeded: int
     failed: int
     skipped: int = 0
+
+
+class FactorBreakdown(BaseModel):
+    factor: str
+    score: float | None = None
+    configured_weight: float
+    effective_weight: float | None = None
+    included: bool
+    unavailable_reason: str | None = None
+    details: dict | None = None
+
+
+class MatchedJobOut(JobOut):
+    """
+    Job listing fields plus AI match metadata.
+
+    Legacy fields (match_reasons, missing_skills, score_breakdown) remain for
+    existing frontend consumers; newer AI fields are additive.
+    """
+
+    match_score: float | None = None
+    match_level: str | None = None
+    recommendation: str | None = None
+    matched_skills: list[str] = Field(default_factory=list)
+    missing_skills: list[str] = Field(default_factory=list)
+    missing_required_skills: list[str] = Field(default_factory=list)
+    missing_preferred_skills: list[str] = Field(default_factory=list)
+    transferable_skills: list[str] = Field(default_factory=list)
+    relevant_experience: list[str] = Field(default_factory=list)
+    strengths: list[str] = Field(default_factory=list)
+    concerns: list[str] = Field(default_factory=list)
+    score_breakdown: list[FactorBreakdown] = Field(default_factory=list)
+    match_reasons: list[str] = Field(default_factory=list)
+    improvement_suggestions: list[str] = Field(default_factory=list)
+    match_explanation: str | None = None
+    skill_compatibility: str | None = None
+    experience_compatibility: str | None = None
+    role_relevance: str | None = None
+    evaluation_status: str | None = None
+    evaluation_cached: bool = False
+    sufficient_information: bool | None = None
+    evaluation_error: str | None = None
+
+
+class JobMatchListResponse(BaseModel):
+    items: list[MatchedJobOut]
+    total: int
+    page: int
+    page_size: int
+    profile_id: int | None = None
+    message: str | None = None
+    evaluation_engine: str = "gemini"

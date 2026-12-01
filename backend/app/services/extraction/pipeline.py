@@ -35,20 +35,36 @@ def extract_candidate_profile(
     """
     gemini_error: ExtractionProviderError | None = None
 
+    logger.info(
+        "Extraction pipeline starting provider=gemini file_type=%s "
+        "has_text=%s fallback_enabled=%s",
+        file_type,
+        bool((text or "").strip()),
+        settings.RESUME_EXTRACTION_FALLBACK,
+    )
+
     try:
-        return extract_with_gemini(file_type=file_type, data=data, text=text)
+        outcome = extract_with_gemini(file_type=file_type, data=data, text=text)
+        logger.info(
+            "Extraction pipeline completed provider=%s status=%s",
+            outcome.provider,
+            outcome.status,
+        )
+        return outcome
     except ExtractionProviderError as exc:
         gemini_error = exc
         logger.warning(
-            "Gemini extraction failed code=%s fallback=%s",
+            "Gemini extraction failed code=%s fallback=%s detail=%s",
             exc.code,
             settings.RESUME_EXTRACTION_FALLBACK,
+            str(exc)[:300],
         )
 
     if not settings.RESUME_EXTRACTION_FALLBACK:
         assert gemini_error is not None
         raise gemini_error
 
+    logger.info("Starting deterministic fallback extraction")
     try:
         outcome = extract_with_deterministic(text or "")
     except ExtractionProviderError as fallback_exc:
@@ -64,6 +80,13 @@ def extract_candidate_profile(
     outcome.provider = "deterministic_fallback"
     outcome.warnings.append(f"Gemini unavailable or failed: {note}")
     outcome.error = note
+    logger.info(
+        "Extraction pipeline completed provider=%s status=%s "
+        "(after Gemini failure code=%s)",
+        outcome.provider,
+        outcome.status,
+        gemini_error.code if gemini_error else None,
+    )
     # Status remains success for usable fallback data, but callers should
     # surface the warning/provider so this is never a silent mix.
     return outcome

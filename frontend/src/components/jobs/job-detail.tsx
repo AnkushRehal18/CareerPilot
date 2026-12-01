@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ExternalLink, Loader2 } from "lucide-react";
 
+import { JobMatchInsights } from "@/components/jobs/job-match-insights";
 import {
   EnrichmentBadge,
   RemoteBadge,
@@ -120,6 +121,8 @@ export function JobDetail({ job }: { job: Job }) {
           ) : null}
         </CardContent>
       </Card>
+
+      <JobMatchInsights jobId={job.id} />
 
       <Card>
         <CardHeader>

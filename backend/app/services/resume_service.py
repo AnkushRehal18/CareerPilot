@@ -56,7 +56,14 @@ def upload_and_extract(
     file_type = detect_file_type(data, filename, content_type)
 
     original = sanitize_original_filename(filename)
+    logger.info(
+        "Resume upload received file_type=%s size_bytes=%s filename_len=%s",
+        file_type,
+        len(data),
+        len(original or ""),
+    )
     stored_name, dest = store_resume_bytes(data, file_type)
+    logger.info("Resume file stored name=%s", stored_name)
 
     resume = Resume(
         original_filename=original,
@@ -91,6 +98,11 @@ def upload_and_extract(
         if local.warning:
             # Keep as soft note until provider result lands
             resume.extraction_error = local.warning
+        logger.info(
+            "Local text extraction ok resume_id=%s chars=%s",
+            resume.id,
+            len(local_text or ""),
+        )
     except ResumeExtractionError as exc:
         # PDF scanned/empty: Gemini may still read PDF bytes; DOCX needs text.
         logger.warning(
@@ -120,6 +132,15 @@ def upload_and_extract(
             )
         # For PDF, continue — Gemini native PDF may still succeed.
         local_text = None
+
+    # Commit pending row before the slow Gemini call so status endpoints work
+    # and SQLite is not held open for the full extraction.
+    db.commit()
+    db.refresh(resume)
+    logger.info(
+        "Resume pending committed resume_id=%s; starting profile extraction",
+        resume.id,
+    )
 
     try:
         outcome = extract_candidate_profile(
@@ -203,6 +224,13 @@ def upload_and_extract(
         if profile:
             profile_out = row_to_profile_out(profile)
 
+    logger.info(
+        "Resume upload complete resume_id=%s status=%s provider=%s has_profile=%s",
+        resume.id,
+        resume.extraction_status,
+        resume.extraction_provider,
+        profile_out is not None,
+    )
     return ResumeUploadResponse(
         resume_id=resume.id,
         original_filename=resume.original_filename,

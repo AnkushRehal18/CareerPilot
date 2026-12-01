@@ -29,11 +29,33 @@ class Settings:
     GEMINI_API_KEY: str | None = os.getenv("GEMINI_API_KEY") or None
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     GEMINI_TIMEOUT_MS: int = int(os.getenv("GEMINI_TIMEOUT_MS", "90000"))
+    GEMINI_CONNECT_TIMEOUT_MS: int = int(
+        os.getenv("GEMINI_CONNECT_TIMEOUT_MS", "10000")
+    )
+    # Prefer IPv4 for Gemini HTTP to avoid hung IPv6 SYN-SENT on some networks
+    GEMINI_FORCE_IPV4: bool = os.getenv(
+        "GEMINI_FORCE_IPV4", "true"
+    ).strip().lower() in {"1", "true", "yes", "on"}
     GEMINI_MAX_RETRIES: int = int(os.getenv("GEMINI_MAX_RETRIES", "2"))
     # When Gemini fails, optionally fall back to deterministic parsing
     RESUME_EXTRACTION_FALLBACK: bool = os.getenv(
         "RESUME_EXTRACTION_FALLBACK", "true"
     ).strip().lower() in {"1", "true", "yes", "on"}
+
+    # Gemini AI job matching
+    JOB_MATCH_PROMPT_VERSION: str = os.getenv(
+        "JOB_MATCH_PROMPT_VERSION", "job_match_v1"
+    )
+    # Max jobs to evaluate with Gemini per matches request (beyond cache hits)
+    JOB_MATCH_EVAL_BATCH_SIZE: int = int(os.getenv("JOB_MATCH_EVAL_BATCH_SIZE", "8"))
+    # Max concurrent Gemini evaluation calls
+    JOB_MATCH_EVAL_CONCURRENCY: int = int(
+        os.getenv("JOB_MATCH_EVAL_CONCURRENCY", "2")
+    )
+    # Conservative shortlist of jobs considered for new evaluations per request
+    JOB_MATCH_SHORTLIST_LIMIT: int = int(
+        os.getenv("JOB_MATCH_SHORTLIST_LIMIT", "40")
+    )
 
     _raw_database_url: str = os.getenv(
         "DATABASE_URL",
