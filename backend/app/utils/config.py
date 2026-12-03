@@ -44,7 +44,7 @@ class Settings:
 
     # Gemini AI job matching
     JOB_MATCH_PROMPT_VERSION: str = os.getenv(
-        "JOB_MATCH_PROMPT_VERSION", "job_match_v1"
+        "JOB_MATCH_PROMPT_VERSION", "job_match_v3"
     )
     # Max jobs to evaluate with Gemini per matches request (beyond cache hits)
     JOB_MATCH_EVAL_BATCH_SIZE: int = int(os.getenv("JOB_MATCH_EVAL_BATCH_SIZE", "8"))

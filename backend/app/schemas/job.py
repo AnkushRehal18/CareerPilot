@@ -58,6 +58,11 @@ class SourceStat(BaseModel):
     empty: int = 0
     errors: int = 0
     message: str | None = None
+    # Additive breakdown (request-scoped location gate)
+    accepted: int = 0
+    rejected_wrong_location: int = 0
+    rejected_missing_location: int = 0
+    rejected_remote: int = 0
 
 
 class JobOut(BaseModel):
@@ -99,14 +104,28 @@ class JobOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class DiscoverJobOut(JobOut):
+    """Job included in a discovery run response (new or previously saved)."""
+
+    is_new_in_run: bool = True
+    matched_search_location: str | None = None
+
+
 class DiscoverResponse(BaseModel):
-    jobs: list[JobOut]
+    jobs: list[DiscoverJobOut]
     stats: list[SourceStat]
     total_fetched: int
     total_saved: int
     total_duplicates: int
     total_filtered: int = 0
     supported_sources: list[str] = Field(default_factory=get_discovery_sources)
+    # Additive discovery-run metadata
+    discovery_run_id: int | None = None
+    requested_locations: list[str] = Field(default_factory=list)
+    previously_saved_count: int = 0
+    rejected_wrong_location: int = 0
+    rejected_missing_location: int = 0
+    rejected_remote: int = 0
 
 
 class JobListResponse(BaseModel):
@@ -182,6 +201,8 @@ class MatchedJobOut(JobOut):
     skill_compatibility: str | None = None
     experience_compatibility: str | None = None
     role_relevance: str | None = None
+    application_advice: str | None = None
+    experience_flexibility_assessment: str | None = None
     evaluation_status: str | None = None
     evaluation_cached: bool = False
     sufficient_information: bool | None = None

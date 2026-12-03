@@ -240,7 +240,9 @@ def test_duplicate_save_by_url():
 
         job2, dup2 = _save_job(db, raw)
         db.commit()
-        assert job2 is None and dup2 is True
+        # Duplicate returns the existing row so discovery runs can associate it.
+        assert job2 is not None and dup2 is True
+        assert job2.id == job1.id
     finally:
         db.close()
 

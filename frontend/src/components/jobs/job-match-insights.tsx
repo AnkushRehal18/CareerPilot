@@ -230,7 +230,10 @@ function MatchInsightsBody({ match }: { match: MatchedJob }) {
 
   const skillsSection = (
     <div className="grid gap-5 sm:grid-cols-2">
-      <SkillList title="Matched skills" skills={match.matched_skills ?? []} />
+      <SkillList
+        title="Matched professional skills"
+        skills={match.matched_skills ?? []}
+      />
       <SkillList title="Missing required skills" skills={missingRequired} />
       <SkillList
         title="Missing preferred skills"
@@ -297,8 +300,23 @@ function MatchInsightsBody({ match }: { match: MatchedJob }) {
         <span className="font-medium text-foreground">
           {formatMatchScore(match.match_score)}
         </span>{" "}
-        comes from Gemini. Factor rows below are explanatory only.
+        comes from Gemini based on professional experience and evidenced skills.
+        Factor rows below are explanatory only and are not recalculated in the
+        browser.
       </p>
+
+      {match.application_advice ? (
+        <Section title="Should you apply?">
+          <p className="text-sm font-medium text-foreground">
+            {match.application_advice}
+          </p>
+          {match.recommendation ? (
+            <p className="text-sm text-muted-foreground">
+              Recommendation label: {match.recommendation}
+            </p>
+          ) : null}
+        </Section>
+      ) : null}
 
       {hasSkillsContent ? (
         <Section title="Skills compatibility">
@@ -311,7 +329,7 @@ function MatchInsightsBody({ match }: { match: MatchedJob }) {
         </Section>
       ) : null}
 
-      {hasExperienceContent ? (
+      {hasExperienceContent || match.experience_flexibility_assessment ? (
         <Section title="Experience compatibility">
           <>
             {match.experience_compatibility ? (
@@ -319,8 +337,13 @@ function MatchInsightsBody({ match }: { match: MatchedJob }) {
                 Label: {match.experience_compatibility}
               </p>
             ) : null}
+            {match.experience_flexibility_assessment ? (
+              <p className="text-sm text-foreground/90">
+                {match.experience_flexibility_assessment}
+              </p>
+            ) : null}
             <BulletList
-              title="Relevant experience"
+              title="Relevant professional experience"
               items={match.relevant_experience ?? []}
             />
             <BulletList
@@ -339,20 +362,23 @@ function MatchInsightsBody({ match }: { match: MatchedJob }) {
                 Label: {match.role_relevance}
               </p>
             ) : null}
-            {match.match_explanation ? (
-              <p className="text-sm text-foreground/90">
-                {match.match_explanation}
-              </p>
-            ) : null}
           </>
         </Section>
       ) : null}
 
+      <BulletList
+        title="Reasons this may fit"
+        items={
+          (match.match_reasons?.length
+            ? match.match_reasons
+            : match.strengths) ?? []
+        }
+      />
       <BulletList title="Strengths" items={match.strengths ?? []} />
       <BulletList title="Concerns" items={match.concerns ?? []} />
 
       {match.match_explanation ? (
-        <Section title="Explanation">
+        <Section title="Why this recommendation">
           <p className="text-sm text-foreground/90">{match.match_explanation}</p>
         </Section>
       ) : null}

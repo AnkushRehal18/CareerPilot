@@ -56,27 +56,49 @@ glassdoor_location_map:
   "Remote": "India"
   "India": "India"
 
-# Location filters applied after scrape (remote jobs always accepted).
-location_accept:
-  - "Bangalore"
-  - "Bengaluru"
-  - "Hyderabad"
-  - "Pune"
-  - "Mumbai"
-  - "Chennai"
-  - "Delhi"
-  - "Noida"
-  - "Gurgaon"
-  - "Gurugram"
-  - "Mohali"
-  - "Ahmedabad"
-  - "Indore"
-  - "India"
-  - "Remote"
-  - "Anywhere"
-  - "Work from home"
-  - "WFH"
+# Request-scoped city aliases used by the persist-time location gate.
+# Keys are normalized primary city names. Do NOT list other search cities
+# here as aliases of each other. Do NOT use "India" as a city alias.
+# Chandigarh is intentionally omitted from Mohali unless product policy changes.
+location_aliases:
+  mohali:
+    - Mohali
+    - Sahibzada Ajit Singh Nagar
+    - SAS Nagar
+  bangalore:
+    - Bangalore
+    - Bengaluru
+  bengaluru:
+    - Bengaluru
+    - Bangalore
+  hyderabad:
+    - Hyderabad
+  pune:
+    - Pune
+  mumbai:
+    - Mumbai
+    - Bombay
+  chennai:
+    - Chennai
+    - Madras
+  delhi:
+    - Delhi
+    - New Delhi
+    - NCR
+  noida:
+    - Noida
+  gurugram:
+    - Gurugram
+    - Gurgaon
+  gurgaon:
+    - Gurgaon
+    - Gurugram
+  ahmedabad:
+    - Ahmedabad
+  indore:
+    - Indore
 
+# Hard rejects for clearly non-target geographies (still applied per policy).
 location_reject_non_remote:
   - "London, UK"
   - "United Kingdom only"

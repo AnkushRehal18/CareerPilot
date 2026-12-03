@@ -69,10 +69,18 @@ def load_search_config(path: str | None = None) -> dict[str, Any]:
         "glassdoor_location_map": {
             str(k): str(v) for k, v in (raw.get("glassdoor_location_map") or {}).items()
         },
+        # Legacy global allowlist (unused by discovery persist gate; kept for
+        # backward-compatible config readers / older helpers).
         "location_accept": [str(x) for x in (raw.get("location_accept") or [])],
         "location_reject_non_remote": [
             str(x) for x in (raw.get("location_reject_non_remote") or [])
         ],
+        # Request-scoped aliases: { "mohali": ["Mohali", "SAS Nagar", ...], ... }
+        "location_aliases": {
+            str(k).strip().lower(): [str(a) for a in (v or []) if str(a).strip()]
+            for k, v in (raw.get("location_aliases") or {}).items()
+            if str(k).strip()
+        },
     }
 
     logger.info(

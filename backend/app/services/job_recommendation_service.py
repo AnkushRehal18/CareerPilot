@@ -30,7 +30,11 @@ from app.services.ai_job_evaluation_service import (
 )
 from app.services.candidate_context_service import build_candidate_context
 from app.services.gemini_client import GeminiClientError, sanitize_error_text
-from app.services.job_context_service import build_job_context, job_has_minimal_content
+from app.services.job_context_service import (
+    attach_experience_flexibility,
+    build_job_context,
+    job_has_minimal_content,
+)
 from app.services.profile_persistence import row_to_profile_data
 from app.utils.config import settings
 
@@ -93,6 +97,8 @@ class RankedJobResult:
     skill_compatibility: str | None = None
     experience_compatibility: str | None = None
     role_relevance: str | None = None
+    application_advice: str | None = None
+    experience_flexibility_assessment: str | None = None
     evaluation_status: str = "pending"
     evaluation_cached: bool = False
     sufficient_information: bool | None = None
@@ -195,6 +201,10 @@ def _result_from_evaluation(
         skill_compatibility=evaluation.skill_compatibility,
         experience_compatibility=evaluation.experience_compatibility,
         role_relevance=evaluation.role_relevance,
+        application_advice=evaluation.application_advice,
+        experience_flexibility_assessment=(
+            evaluation.experience_flexibility_assessment or None
+        ),
         evaluation_status=status,
         evaluation_cached=cached,
         sufficient_information=evaluation.sufficient_information,
@@ -546,7 +556,10 @@ def recommend_jobs(
     needs_eval: list[tuple[int, Job, dict[str, Any], str]] = []
 
     for job in eligible:
-        job_context = build_job_context(job)
+        job_context = attach_experience_flexibility(
+            build_job_context(job),
+            candidate_context,
+        )
         fp = fingerprint_inputs(
             candidate_context=candidate_context,
             job_context=job_context,

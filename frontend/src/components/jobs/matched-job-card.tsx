@@ -146,14 +146,25 @@ export function MatchedJobCard({ job }: { job: MatchedJob }) {
 
         {scored ? (
           <>
+            {job.experience_compatibility ? (
+              <p className="text-sm text-muted-foreground">
+                Experience compatibility:{" "}
+                <span className="font-medium text-foreground">
+                  {job.experience_compatibility}
+                </span>
+                {job.application_advice
+                  ? ` · Advice: ${job.application_advice}`
+                  : ""}
+              </p>
+            ) : null}
             <div className="space-y-1.5">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Matched skills
+                Matched professional skills
               </p>
               <SkillChips
                 skills={(job.matched_skills ?? []).slice(0, 8)}
                 tone="matched"
-                empty="No matched skills reported"
+                empty="No matched professional skills reported"
               />
             </div>
             <div className="space-y-1.5">

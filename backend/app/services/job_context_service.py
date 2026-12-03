@@ -9,6 +9,12 @@ from typing import Any
 
 from app.models.job import Job
 from app.services.context_text import truncate_text
+from app.services.experience_flexibility import (
+    EXPERIENCE_FLEXIBILITY_YEARS,
+    classify_experience_flexibility,
+    extract_experience_hint_from_text,
+    parse_years,
+)
 from app.utils.config import settings
 
 _SKILL_SPLIT = re.compile(r"[,;|/•\n]+")
@@ -64,32 +70,6 @@ def build_job_context(job: Job) -> dict[str, Any]:
         workplace is not None and "remote" in workplace.casefold()
     )
 
-    exp: Any
-    if job.experience_min is None and job.experience_max is None:
-        exp = "unavailable"
-    else:
-        exp = {
-            "minimum_years": job.experience_min
-            if job.experience_min is not None
-            else "unavailable",
-            "maximum_years": job.experience_max
-            if job.experience_max is not None
-            else "unavailable",
-        }
-
-    salary_bits: dict[str, Any] = {}
-    if _clean_str(job.salary):
-        salary_bits["raw"] = job.salary
-    if job.salary_min is not None or job.salary_max is not None:
-        salary_bits["min"] = (
-            job.salary_min if job.salary_min is not None else "unavailable"
-        )
-        salary_bits["max"] = (
-            job.salary_max if job.salary_max is not None else "unavailable"
-        )
-        salary_bits["currency"] = _clean_str(job.salary_currency) or "unavailable"
-        salary_bits["period"] = _clean_str(job.salary_period) or "unavailable"
-
     description = truncate_text(
         _description_text(job),
         limit=settings.JOB_MATCH_MAX_JOB_DESCRIPTION_CHARS,
@@ -105,6 +85,36 @@ def build_job_context(job: Job) -> dict[str, Any]:
         limit=settings.JOB_MATCH_MAX_JOB_SECTION_CHARS,
         truncated_flag=truncated_flag,
     )
+
+    if job.experience_min is None and job.experience_max is None:
+        hint = extract_experience_hint_from_text(description)
+        if hint:
+            exp: Any = hint
+        else:
+            exp = "unavailable"
+    else:
+        exp = {
+            "minimum_years": job.experience_min
+            if job.experience_min is not None
+            else "unavailable",
+            "maximum_years": job.experience_max
+            if job.experience_max is not None
+            else "unavailable",
+            "source": "structured_fields",
+        }
+
+    salary_bits: dict[str, Any] = {}
+    if _clean_str(job.salary):
+        salary_bits["raw"] = job.salary
+    if job.salary_min is not None or job.salary_max is not None:
+        salary_bits["min"] = (
+            job.salary_min if job.salary_min is not None else "unavailable"
+        )
+        salary_bits["max"] = (
+            job.salary_max if job.salary_max is not None else "unavailable"
+        )
+        salary_bits["currency"] = _clean_str(job.salary_currency) or "unavailable"
+        salary_bits["period"] = _clean_str(job.salary_period) or "unavailable"
 
     context: dict[str, Any] = {
         "title": _clean_str(job.title) or "unavailable",
@@ -126,7 +136,41 @@ def build_job_context(job: Job) -> dict[str, Any]:
         "salary": salary_bits or "unavailable",
         "education_requirement": _clean_str(job.education) or "unavailable",
         "source": _clean_str(job.source) or "unavailable",
+        "matching_policy": {
+            "experience_flexibility_years": EXPERIENCE_FLEXIBILITY_YEARS,
+            "note": (
+                "When job minimum experience is within "
+                f"{EXPERIENCE_FLEXIBILITY_YEARS} years above the candidate, "
+                "they remain eligible for recommendation if responsibilities and "
+                "evidenced skills align. Do not auto-reject or auto-recommend."
+            ),
+        },
     }
     if truncated_flag[0]:
         context["context_truncated"] = True
     return context
+
+
+def attach_experience_flexibility(
+    job_context: dict[str, Any],
+    candidate_context: dict[str, Any],
+) -> dict[str, Any]:
+    """
+    Attach non-scoring experience flexibility guidance for Gemini.
+
+    Returns a shallow-copied job context including `experience_flexibility`.
+    """
+    enriched = dict(job_context)
+    candidate_years = parse_years(candidate_context.get("total_experience_years"))
+
+    job_min = None
+    exp = enriched.get("experience_range")
+    if isinstance(exp, dict):
+        job_min = parse_years(exp.get("minimum_years"))
+
+    enriched["experience_flexibility"] = classify_experience_flexibility(
+        candidate_years=candidate_years,
+        job_minimum_years=job_min,
+        flexibility_years=EXPERIENCE_FLEXIBILITY_YEARS,
+    )
+    return enriched

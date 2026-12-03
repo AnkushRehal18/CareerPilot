@@ -76,7 +76,7 @@ export default function JobsPage() {
     <>
       <Header
         title="Jobs"
-        description="Browse discovered listings with local filters"
+        description="Full saved catalog across all discovery runs. Use Discover for a city-scoped search; this page is not limited to the latest search."
       />
       <main className="flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">

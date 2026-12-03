@@ -50,6 +50,10 @@ export interface SourceStat {
   empty: number;
   errors: number;
   message: string | null;
+  accepted?: number;
+  rejected_wrong_location?: number;
+  rejected_missing_location?: number;
+  rejected_remote?: number;
 }
 
 export interface DiscoverRequest {
@@ -61,14 +65,25 @@ export interface DiscoverRequest {
   results_per_keyword?: number | null;
 }
 
+export interface DiscoverJob extends Job {
+  is_new_in_run?: boolean;
+  matched_search_location?: string | null;
+}
+
 export interface DiscoverResponse {
-  jobs: Job[];
+  jobs: DiscoverJob[];
   stats: SourceStat[];
   total_fetched: number;
   total_saved: number;
   total_duplicates: number;
   total_filtered: number;
   supported_sources: string[];
+  discovery_run_id?: number | null;
+  requested_locations?: string[];
+  previously_saved_count?: number;
+  rejected_wrong_location?: number;
+  rejected_missing_location?: number;
+  rejected_remote?: number;
 }
 
 export interface JobListResponse {
@@ -265,6 +280,8 @@ export interface MatchedJob extends Job {
   skill_compatibility: CompatibilityLabel | string | null;
   experience_compatibility: CompatibilityLabel | string | null;
   role_relevance: CompatibilityLabel | string | null;
+  application_advice?: string | null;
+  experience_flexibility_assessment?: string | null;
   evaluation_status: EvaluationStatus | string | null;
   evaluation_cached: boolean;
   sufficient_information: boolean | null;

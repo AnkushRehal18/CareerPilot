@@ -187,6 +187,8 @@ def list_job_matches(
                 skill_compatibility=result.skill_compatibility,
                 experience_compatibility=result.experience_compatibility,
                 role_relevance=result.role_relevance,
+                application_advice=result.application_advice,
+                experience_flexibility_assessment=result.experience_flexibility_assessment,
                 evaluation_status=result.evaluation_status,
                 evaluation_cached=result.evaluation_cached,
                 sufficient_information=result.sufficient_information,

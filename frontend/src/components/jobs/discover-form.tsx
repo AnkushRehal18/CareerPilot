@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
@@ -41,7 +42,7 @@ export function DiscoverForm() {
   const [keywordsText, setKeywordsText] = useState(
     "fullstack developer\nAI engineer\npython developer",
   );
-  const [location, setLocation] = useState("Bangalore, India");
+  const [location, setLocation] = useState("Mohali, India");
   const [sources, setSources] = useState<JobSource[]>([
     "indeed",
     "glassdoor",
@@ -73,6 +74,13 @@ export function DiscoverForm() {
     setResult(response);
   }
 
+  const requested =
+    result?.requested_locations?.join(", ") || location.trim() || "—";
+  const rejectedWrong = result?.rejected_wrong_location ?? 0;
+  const rejectedMissing = result?.rejected_missing_location ?? 0;
+  const rejectedRemote = result?.rejected_remote ?? 0;
+  const previouslySaved = result?.previously_saved_count ?? 0;
+
   return (
     <div className="space-y-6">
       <Card>
@@ -80,7 +88,8 @@ export function DiscoverForm() {
           <CardTitle>Run discovery</CardTitle>
           <CardDescription>
             Searches each keyword against the selected boards. Cities are never
-            combined — enter one location at a time.
+            combined — enter one location at a time. Results are filtered to the
+            requested city before saving.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -106,8 +115,12 @@ export function DiscoverForm() {
                   id="location"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder="Bangalore, India"
+                  placeholder="Mohali, India"
                 />
+                <p className="text-xs text-muted-foreground">
+                  Use &quot;Remote&quot; only when you want remote roles. City
+                  searches reject remote and other cities.
+                </p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="results">Results per keyword</Label>
@@ -177,14 +190,40 @@ export function DiscoverForm() {
       {result ? (
         <Card>
           <CardHeader>
-            <CardTitle>Discovery results</CardTitle>
+            <CardTitle>Discovery run results</CardTitle>
             <CardDescription>
-              Fetched {result.total_fetched} · Saved {result.total_saved} ·
-              Duplicates {result.total_duplicates} · Filtered{" "}
-              {result.total_filtered}
+              Run #{result.discovery_run_id ?? "—"} for{" "}
+              <span className="font-medium text-foreground">{requested}</span>.
+              These rows are from this run only — not the full saved catalog.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <StatChip label="Fetched" value={result.total_fetched} />
+              <StatChip label="Newly saved" value={result.total_saved} />
+              <StatChip
+                label="Previously saved"
+                value={previouslySaved}
+              />
+              <StatChip label="Filtered total" value={result.total_filtered} />
+              <StatChip
+                label="Rejected wrong city"
+                value={rejectedWrong}
+              />
+              <StatChip
+                label="Rejected missing location"
+                value={rejectedMissing}
+              />
+              <StatChip
+                label="Rejected remote"
+                value={rejectedRemote}
+              />
+              <StatChip
+                label="In this run"
+                value={result.jobs.length}
+              />
+            </div>
+
             <div className="overflow-hidden rounded-xl border border-border">
               <Table>
                 <TableHeader>
@@ -192,10 +231,12 @@ export function DiscoverForm() {
                     <TableHead>Source</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Fetched</TableHead>
+                    <TableHead>Accepted</TableHead>
                     <TableHead>Saved</TableHead>
                     <TableHead>Duplicates</TableHead>
-                    <TableHead>Filtered</TableHead>
-                    <TableHead>Empty</TableHead>
+                    <TableHead>Wrong city</TableHead>
+                    <TableHead>Missing</TableHead>
+                    <TableHead>Remote</TableHead>
                     <TableHead>Errors</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -205,10 +246,16 @@ export function DiscoverForm() {
                       <TableCell className="capitalize">{stat.source}</TableCell>
                       <TableCell>{stat.status}</TableCell>
                       <TableCell>{stat.fetched}</TableCell>
+                      <TableCell>{stat.accepted ?? "—"}</TableCell>
                       <TableCell>{stat.saved}</TableCell>
                       <TableCell>{stat.duplicates}</TableCell>
-                      <TableCell>{stat.filtered}</TableCell>
-                      <TableCell>{stat.empty}</TableCell>
+                      <TableCell>
+                        {stat.rejected_wrong_location ?? 0}
+                      </TableCell>
+                      <TableCell>
+                        {stat.rejected_missing_location ?? 0}
+                      </TableCell>
+                      <TableCell>{stat.rejected_remote ?? 0}</TableCell>
                       <TableCell>{stat.errors}</TableCell>
                     </TableRow>
                   ))}
@@ -235,23 +282,86 @@ export function DiscoverForm() {
             ) : null}
 
             {result.jobs.length > 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {result.jobs.length} newly saved job
-                {result.jobs.length === 1 ? "" : "s"} from this run. Open{" "}
-                <Link href="/jobs" className="underline underline-offset-2">
-                  Jobs
-                </Link>{" "}
-                to review the full list.
-              </p>
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-medium text-foreground">
+                    Jobs in this discovery run
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    New vs previously saved is labeled per row. The{" "}
+                    <Link
+                      href="/jobs"
+                      className="underline underline-offset-2"
+                    >
+                      Jobs catalog
+                    </Link>{" "}
+                    still lists every saved posting across all searches.
+                  </p>
+                </div>
+                <div className="overflow-hidden rounded-xl border border-border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Title</TableHead>
+                        <TableHead>Company</TableHead>
+                        <TableHead>Actual location</TableHead>
+                        <TableHead>Matched search</TableHead>
+                        <TableHead>Source</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {result.jobs.map((job) => (
+                        <TableRow key={`${job.id}-${job.source}`}>
+                          <TableCell>
+                            {job.is_new_in_run === false ? (
+                              <Badge variant="outline">Previously saved</Badge>
+                            ) : (
+                              <Badge>New</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Link
+                              href={`/jobs/${job.id}`}
+                              className="font-medium underline-offset-2 hover:underline"
+                            >
+                              {job.title}
+                            </Link>
+                          </TableCell>
+                          <TableCell>{job.company}</TableCell>
+                          <TableCell>{job.location ?? "—"}</TableCell>
+                          <TableCell>
+                            {job.matched_search_location ?? requested}
+                          </TableCell>
+                          <TableCell className="capitalize">
+                            {job.source}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                No new jobs were saved. Duplicates or filters may explain the
-                totals above.
+                No jobs were accepted for this run. Wrong-city, missing-location,
+                remote, duplicate, or source errors may explain the totals above.
               </p>
             )}
           </CardContent>
         </Card>
       ) : null}
+    </div>
+  );
+}
+
+function StatChip({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-lg border border-border px-3 py-2">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-lg font-semibold tabular-nums text-foreground">
+        {value}
+      </p>
     </div>
   );
 }
