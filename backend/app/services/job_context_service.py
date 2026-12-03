@@ -62,6 +62,31 @@ def job_has_minimal_content(job: Job) -> bool:
     return bool(_clean_str(job.title))
 
 
+_INTERNSHIP_ROLE = re.compile(
+    r"(?i)\b(?:intern(?:ship)?s?|trainees?|apprentices?(?:hip)?)\b"
+)
+
+
+def is_internship_role(job: Job) -> bool:
+    """
+    True when the posting is an internship / trainee / apprenticeship role.
+
+    Used to exclude these from Recommended Jobs. Prefers title and employment
+    type fields; does not treat a bare mention of mentoring interns in a
+    senior JD as an internship role.
+    """
+    for field in (job.job_type, job.employment_type):
+        text = _clean_str(field)
+        if text and _INTERNSHIP_ROLE.search(text):
+            return True
+
+    title = _clean_str(job.title)
+    if title and _INTERNSHIP_ROLE.search(title):
+        return True
+
+    return False
+
+
 def build_job_context(job: Job) -> dict[str, Any]:
     """Return a JSON-serializable job context; never invent requirements."""
     truncated_flag = [False]

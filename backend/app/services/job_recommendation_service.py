@@ -33,6 +33,7 @@ from app.services.gemini_client import GeminiClientError, sanitize_error_text
 from app.services.job_context_service import (
     attach_experience_flexibility,
     build_job_context,
+    is_internship_role,
     job_has_minimal_content,
 )
 from app.services.profile_persistence import row_to_profile_data
@@ -547,7 +548,11 @@ def recommend_jobs(
         .order_by(Job.created_at.desc(), Job.id.desc())
         .all()
     )
-    eligible = [job for job in jobs if job_has_minimal_content(job)]
+    eligible = [
+        job
+        for job in jobs
+        if job_has_minimal_content(job) and not is_internship_role(job)
+    ]
 
     results_by_id: dict[int, RankedJobResult] = {}
     # (priority, job, context, fingerprint) — lower priority first
